@@ -19,7 +19,7 @@
     vi = "nvim";
     cat = "bat";
     clear = "clear; fastfetch";
-    ls = "eza -lhg --icons";
+    ls = "eza -lhg --icons auto";
     top = "btop";
     killall = "pkill";
   };
