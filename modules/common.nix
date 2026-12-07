@@ -18,8 +18,10 @@
     bluez #Bluetooth
     fzf #Ctrl+R for history of commands etc
     superfile #Filemanager for terminal
- 
 
+
+    udisks #Mount tools
+    udiskie #Automounter
 
     #WM Stuff
     qview #Image viewer
