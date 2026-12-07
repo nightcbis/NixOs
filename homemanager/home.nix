@@ -33,6 +33,13 @@
   programs.neovim.extraConfig = ''
     set number
     '';
+
+  services.udiskie = {
+    enable = true;
+    automount = true;
+    notify = true;
+    tray = "auto";
+  };
   
   gtk = {
     enable = true;
