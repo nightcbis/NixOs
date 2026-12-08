@@ -23,5 +23,6 @@
     mqtt-explorer #MQTT
     prusa-slicer #Prusa Slicer
     lycheeslicer #SLA Slicer
+    zmk-studio #Editor for keyboard
   ];
 }
