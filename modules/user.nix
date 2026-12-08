@@ -4,7 +4,7 @@
   users.users."andy" = {
     isNormalUser = true;
     description = "andy";
-    extraGroups = [ "disk" "networkmanager" "wheel" "dialout" ];
+    extraGroups = [ "disk" "networkmanager" "wheel" "dialout" "tty" ];
     #Uses home manager istead
     packages = with pkgs; [ ];
   };
