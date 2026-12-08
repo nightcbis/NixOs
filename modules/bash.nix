@@ -4,7 +4,7 @@
   programs.bash.promptInit = ''
     eval "$(starship init bash)"
     mygitupdate() {
-      git commit -m "$1" flake.lock *nix homemanager/dotfiles/* homemanager/dotfiles/*/* homemanager/* homemanager/modules/* modules/* && git push
+      git commit -am "$1" && git push
     }
     fastfetch
   '';
