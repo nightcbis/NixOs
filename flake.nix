@@ -23,6 +23,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    chatgpt = {
+      url = "path:./modules/apps/chatgpt";
+    };
+
     home-manager = {
       #url = "github:nix-community/home-manager";
       url = "github:nix-community/home-manager/release-26.05";
@@ -30,7 +34,7 @@
     };
   };
 
-  outputs = inputs@{ self, nixpkgs, home-manager, waybar, zen-browser, tmog }: 
+  outputs = inputs@{ self, nixpkgs, home-manager, waybar, zen-browser, tmog, chatgpt }: 
     let 
     sharedModules  = [
       ./modules/boot.nix

@@ -35,5 +35,8 @@
 
     #Taskmanager Original
     inputs.tmog.packages.${pkgs.stdenv.hostPlatform.system}.default
+
+    #Chatgpt
+    inputs.chatgpt.packages.${pkgs.stdenv.hostPlatform.system}.default
   ];
 }
