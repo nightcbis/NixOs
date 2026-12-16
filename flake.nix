@@ -5,10 +5,6 @@
     #nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-unstable";
     nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05";
 
-    waybar = {
-      url = "github:alexays/waybar/master";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
 
     zen-browser = {
       url = "github:0xc000022070/zen-browser-flake";
@@ -34,7 +30,7 @@
     };
   };
 
-  outputs = inputs@{ self, nixpkgs, home-manager, waybar, zen-browser, tmog, chatgpt }: 
+  outputs = inputs@{ self, nixpkgs, home-manager, zen-browser, tmog, chatgpt }:
     let 
     sharedModules  = [
       ./modules/boot.nix

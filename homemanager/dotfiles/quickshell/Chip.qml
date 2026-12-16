@@ -1,0 +1,48 @@
+import QtQuick
+import QtQuick.Controls
+import Quickshell
+
+Rectangle {
+    id: chip
+    property alias text: label.text
+    property alias ink: label.color
+    property string hint
+    readonly property bool hovered: mouse.containsMouse
+    property var command: []
+    property bool selected: false
+    signal clicked()
+    implicitWidth: label.implicitWidth + 18
+    implicitHeight: 28
+    radius: 8
+    property bool actionable: command.length > 0
+    color: selected ? "#c4c4c4" : mouse.containsMouse && actionable ? "#20ffffff" : "transparent"
+    Behavior on color { ColorAnimation { duration: 130 } }
+    Text {
+        id: label
+        anchors.fill: parent
+        anchors.margins: 3
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        color: chip.selected ? "#10252b" : "#e4edf2"
+        font.family: "Roboto"
+        font.pixelSize: 13
+        font.weight: Font.Medium
+    }
+    MouseArea {
+        id: mouse
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: chip.actionable ? Qt.PointingHandCursor : Qt.ArrowCursor
+        onClicked: {
+            if (chip.command.length) Quickshell.execDetached(chip.command)
+            chip.clicked()
+        }
+    }
+    ToolTip {
+        visible: mouse.containsMouse && chip.hint.length > 0
+        text: chip.hint
+        font.family: "monospace"
+    }
+}

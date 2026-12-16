@@ -1,4 +1,4 @@
-{ pkgs, inputs, ... }:
+{ pkgs, ... }:
 
 {
   #Enable X11, Lightdm, Hyprland
@@ -20,7 +20,9 @@
   };
 
   environment.systemPackages = with pkgs; [
-    inputs.waybar.packages.${pkgs.stdenv.hostPlatform.system}.waybar
+    quickshell
+    htop
+    networkmanagerapplet
     hyprpaper #Wallpaper
     hyprlauncher #Launcher
     hyprshot #Screenshot

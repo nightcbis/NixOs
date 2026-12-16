@@ -14,22 +14,6 @@
       },
       "parent": []
     },
-    "flake-compat": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1767039857,
-        "narHash": "sha256-vNpUSpF5Nuw8xvDLj2KCwwksIbjua2LZCqhV1LNRDns=",
-        "owner": "edolstra",
-        "repo": "flake-compat",
-        "rev": "5edf11c44bc78a0d334f6334cdaf7d60d732daab",
-        "type": "github"
-      },
-      "original": {
-        "owner": "edolstra",
-        "repo": "flake-compat",
-        "type": "github"
-      }
-    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -89,7 +73,6 @@
         "home-manager": "home-manager",
         "nixpkgs": "nixpkgs_2",
         "tmog": "tmog",
-        "waybar": "waybar",
         "zen-browser": "zen-browser"
       }
     },
@@ -108,28 +91,6 @@
         "type": "path"
       },
       "parent": []
-    },
-    "waybar": {
-      "inputs": {
-        "flake-compat": "flake-compat",
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1792445369,
-        "narHash": "sha256-mBDWjeeIuFfDZQuBxHu+EpbJ+GMbbSxpRz0WVM2N+ZI=",
-        "owner": "alexays",
-        "repo": "waybar",
-        "rev": "c15ec02ede4343592a59eb5c2ff4443c9c045f7c",
-        "type": "github"
-      },
-      "original": {
-        "owner": "alexays",
-        "ref": "master",
-        "repo": "waybar",
-        "type": "github"
-      }
     },
     "zen-browser": {
       "inputs": {

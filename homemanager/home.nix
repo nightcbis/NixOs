@@ -54,8 +54,7 @@
   # Home Manager is pretty good at managing dotfiles. The primary way to manage
   # plain files is through 'home.file'.
   home.file = {
-    ".config/waybar/config".source = ./dotfiles/waybar/config;
-    ".config/waybar/style.css".source = ./dotfiles/waybar/style.css;
+    ".config/quickshell".source = ./dotfiles/quickshell;
 
     #These are shared but some are not shared, so check luna.nix and nika.nix too
     ".config/hypr/hyprpaper.conf".source = ./dotfiles/hyprland/shared/hyprpaper.conf;
