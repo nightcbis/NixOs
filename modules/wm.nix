@@ -20,7 +20,14 @@
   };
 
   environment.systemPackages = with pkgs; [
-    quickshell
+    # Discord Canary supplies IconPixmap without the optional IconName.
+    (quickshell.overrideAttrs (old: {
+      postPatch = (old.postPatch or "") + ''
+        substituteInPlace src/services/status_notifier/item.cpp \
+          --replace-fail 'this->pIconName.requestUpdate();' \
+                         'if (this->pIconName.exists()) this->pIconName.requestUpdate();'
+      '';
+    }))
     htop
     networkmanagerapplet
     hyprpaper #Wallpaper

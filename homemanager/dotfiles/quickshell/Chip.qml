@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls
 import Quickshell
 
 Rectangle {
@@ -39,10 +38,5 @@ Rectangle {
             if (chip.command.length) Quickshell.execDetached(chip.command)
             chip.clicked()
         }
-    }
-    ToolTip {
-        visible: mouse.containsMouse && chip.hint.length > 0
-        text: chip.hint
-        font.family: "monospace"
     }
 }
