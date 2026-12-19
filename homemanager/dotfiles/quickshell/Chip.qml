@@ -9,7 +9,9 @@ Rectangle {
     readonly property bool hovered: mouse.containsMouse
     property var command: []
     property bool selected: false
+    property bool audioControls: false
     signal clicked()
+    signal volumeStep(real delta)
     implicitWidth: label.implicitWidth + 18
     implicitHeight: 28
     radius: 8
@@ -24,7 +26,7 @@ Rectangle {
         verticalAlignment: Text.AlignVCenter
         textFormat: Text.PlainText
         elide: Text.ElideRight
-        color: chip.selected ? "#10252b" : "#e4edf2"
+        color: chip.selected ? "#10252b" : "#ececee"
         font.family: "Roboto"
         font.pixelSize: 13
         font.weight: Font.Medium
@@ -34,6 +36,10 @@ Rectangle {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: chip.actionable ? Qt.PointingHandCursor : Qt.ArrowCursor
+        onWheel: event => {
+            event.accepted = chip.audioControls
+            if (event.accepted) chip.volumeStep(event.angleDelta.y / 120)
+        }
         onClicked: {
             if (chip.command.length) Quickshell.execDetached(chip.command)
             chip.clicked()

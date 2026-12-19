@@ -1,3 +1,4 @@
+//@ pragma UseQApplication
 import QtQuick
 import QtQuick.Shapes
 import QtQuick.Controls as Controls
@@ -12,8 +13,7 @@ import Quickshell.Widgets
 
 ShellRoot {
     id: root
-    readonly property int barMargin: 5
-    readonly property int barHeight: 36
+    readonly property int barHeight: 34
     // Continue the taskbar gradient in screen coordinates across the join.
     component JoinedGradient: LinearGradient {
         required property real start
@@ -22,9 +22,11 @@ ShellRoot {
         x2: start + span
         y1: 0
         y2: 0
-        GradientStop { position: 0; color: "#142632" }
-        GradientStop { position: 0.5; color: "#121b26" }
-        GradientStop { position: 1; color: "#112a2c" }
+        GradientStop { position: 0; color: "#505258" }
+        GradientStop { position: 0.24; color: "#333539" }
+        GradientStop { position: 0.5; color: "#242528" }
+        GradientStop { position: 0.76; color: "#333539" }
+        GradientStop { position: 1; color: "#505258" }
     }
 
     // Leave the top edge open. The two curves meet the bar horizontally.
@@ -40,7 +42,7 @@ ShellRoot {
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
             strokeWidth: 1
-            strokeColor: "#24d3faff"
+            strokeColor: "#24ffffff"
             fillGradient: JoinedGradient {
                 start: surface.gradientStart
                 span: surface.barWidth
@@ -71,7 +73,14 @@ ShellRoot {
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
         color: "transparent"
-        readonly property int barBottom: root.barMargin + root.barHeight
+        readonly property int barBottom: root.barHeight
+
+        // Keep the bar under the pointer so closing doesn't cause another hover entry.
+        mask: Region {
+            y: launcher.barBottom
+            width: launcher.width
+            height: Math.max(0, launcher.height - launcher.barBottom)
+        }
 
         function toggle(output) {
             if (visible) {
@@ -129,17 +138,17 @@ ShellRoot {
         MouseArea { anchors.fill: parent; onClicked: launcher.visible = false }
         Rectangle {
             anchors { fill: parent; topMargin: launcher.barBottom }
-            color: "#40050b10"
+            color: "#40000000"
         }
         DrawerShape {
             id: outline
-            flare: Math.min(24, drawer.x - root.barMargin, drawer.height / 2)
+            flare: Math.min(24, drawer.x, drawer.height / 2)
             x: drawer.x - flare
             y: drawer.y - 1
             width: drawer.width + 2 * flare
             height: drawer.height
-            gradientStart: root.barMargin - x
-            barWidth: launcher.width - 2 * root.barMargin
+            gradientStart: -x
+            barWidth: launcher.width
         }
         Item {
             id: drawer
@@ -175,7 +184,7 @@ ShellRoot {
                 Text {
                     visible: !search.text && !search.preeditText
                     text: "Search applications…"
-                    color: "#a6bcc6"
+                    color: "#b9babc"
                     font: search.font
                 }
                 onTextChanged: {
@@ -191,7 +200,7 @@ ShellRoot {
                 y: 62
                 width: parent.width
                 height: 1
-                color: "#24d3faff"
+                color: "#24ffffff"
             }
             ListView {
                 id: results
@@ -206,7 +215,7 @@ ShellRoot {
                     width: results.width
                     height: 47
                     radius: 8
-                    color: ListView.isCurrentItem ? "#334dd7ca" : mouse.containsMouse ? "#20ffffff" : "transparent"
+                    color: ListView.isCurrentItem ? "#33ffffff" : mouse.containsMouse ? "#20ffffff" : "transparent"
                     IconImage {
                         anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
                         implicitSize: 28
@@ -217,7 +226,7 @@ ShellRoot {
                         anchors.centerIn: appIcon
                         visible: !appIcon.source.toString()
                         text: row.modelData.name.charAt(0).toUpperCase()
-                        color: "#93ded7"
+                        color: "#dedfe1"
                         font.pixelSize: 18
                     }
                     Text {
@@ -226,7 +235,7 @@ ShellRoot {
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         font.pixelSize: 15
-                        color: "#e4edf2"
+                        color: "#ececee"
                     }
                     MouseArea {
                         id: mouse
@@ -241,7 +250,7 @@ ShellRoot {
                 anchors.centerIn: parent
                 visible: results.count === 0
                 text: launcher.query ? "No applications found" : "No recent apps yet. Type to search."
-                color: "#a6bcc6"
+                color: "#b9babc"
             }
         }
     }
@@ -264,6 +273,23 @@ ShellRoot {
     }
     readonly property var sink: Pipewire.defaultAudioSink
     PwObjectTracker { objects: root.sink ? [root.sink] : [] }
+    readonly property var audioOutputs: Pipewire.nodes.values.filter(n => n.audio && n.isSink && !n.isStream && n.name !== "auto_null")
+    function outputLabel(node) {
+        if (node.name.includes("CORSAIR_HS70")) return "Corsair HS70 Pro"
+        if (node.name === "alsa_output.pci-0000_0c_00.4.analog-stereo") return "Speakers"
+        return node.description || node.nickname || node.name
+    }
+    function selectOutput(node) {
+        if (!node || switchOutput.running) return
+        switchOutput.failed = false
+        switchOutput.command = ["switch-audio-output", node.name]
+        switchOutput.running = true
+    }
+    Process {
+        id: switchOutput
+        property bool failed: false
+        onExited: (code, status) => failed = code !== 0 || status !== 0
+    }
     SystemClock { id: clock; precision: SystemClock.Seconds }
 
     Process {
@@ -286,38 +312,16 @@ ShellRoot {
             required property var modelData
             screen: modelData
             anchors { top: true; left: true; right: true }
-            margins { top: root.barMargin; left: root.barMargin; right: root.barMargin }
             implicitHeight: root.barHeight
             color: "transparent"
 
-            PanelSurface { visible: !joinedBar.visible }
-            // Draw the same gradient and leave a gap in the stroke for the drawer.
-            Shape {
-                id: joinedBar
-                anchors.fill: parent
+            PanelSurface {
                 readonly property bool launching: launcher.visible && launcher.screen === panel.screen
-                visible: launching || calendarPopup.visible
-                preferredRendererType: Shape.CurveRenderer
-                readonly property real gapLeft: launching ? (width - outline.width) / 2 : calendarPopup.anchor.rect.x
-                readonly property real gapRight: gapLeft + (launching ? outline.width : calendarPopup.width)
-                readonly property real bottomEdge: height - 0.5
-                readonly property real rightEdge: width - 0.5
-                ShapePath {
-                    strokeWidth: 1
-                    strokeColor: "#24d3faff"
-                    fillGradient: JoinedGradient { start: 0; span: joinedBar.width }
-                    startX: joinedBar.gapLeft
-                    startY: joinedBar.bottomEdge
-                    PathLine { x: 12; y: joinedBar.bottomEdge }
-                    PathQuad { controlX: 0.5; controlY: joinedBar.bottomEdge; x: 0.5; y: joinedBar.height - 12 }
-                    PathLine { x: 0.5; y: 12 }
-                    PathQuad { controlX: 0.5; controlY: 0.5; x: 12; y: 0.5 }
-                    PathLine { x: joinedBar.width - 12; y: 0.5 }
-                    PathQuad { controlX: joinedBar.rightEdge; controlY: 0.5; x: joinedBar.rightEdge; y: 12 }
-                    PathLine { x: joinedBar.rightEdge; y: joinedBar.height - 12 }
-                    PathQuad { controlX: joinedBar.rightEdge; controlY: joinedBar.bottomEdge; x: joinedBar.width - 12; y: joinedBar.bottomEdge }
-                    PathLine { x: joinedBar.gapRight; y: joinedBar.bottomEdge }
-                }
+                gapStart: launching ? (width - outline.width) / 2
+                    : audioPopup.visible ? audioPopup.anchor.rect.x
+                    : calendarPopup.visible ? calendarPopup.anchor.rect.x : width
+                gapWidth: launching ? outline.width : audioPopup.visible ? audioPopup.width
+                    : calendarPopup.visible ? calendarPopup.width : 0
             }
 
             Row {
@@ -335,12 +339,12 @@ ShellRoot {
                             : String(modelData.id)
                         actionable: true
                         selected: modelData.focused
-                        color: modelData.focused ? "#94e2d5"
-                             : modelData.active ? "#426889"
-                             : hovered ? "#354858" : "#263746"
-                        ink: modelData.focused ? "#10252b" : "#edf5fa"
+                        color: modelData.focused ? "#d6d6d6"
+                             : modelData.active ? "#64676c"
+                             : hovered ? "#53565b" : "#414347"
+                        ink: modelData.focused ? "#202020" : "#fafafa"
                         border.width: hovered ? 1 : 0
-                        border.color: "#80e4edf2"
+                        border.color: "#80ececee"
                         onClicked: modelData.activate()
                     }
                 }
@@ -379,7 +383,15 @@ ShellRoot {
                 actionable: true
                 Accessible.role: Accessible.Button
                 Accessible.name: "Open application launcher"
-                onClicked: launcher.toggle(panel.screen)
+                onHoveredChanged: {
+                    if (hovered && !launcher.visible) titleDelay.restart()
+                    else titleDelay.stop()
+                }
+                Timer {
+                    interval: 180
+                    id: titleDelay
+                    onTriggered: if (!launcher.visible) launcher.toggle(panel.screen)
+                }
                 width: Math.min(Math.max(44, implicitWidth), Math.max(0, panel.width - 2 * Math.max(left.x + left.width, right.width + right.anchors.rightMargin) - 22))
                 visible: width > 40
             }
@@ -398,14 +410,48 @@ ShellRoot {
                         width: root.iconWidth
                         height: 28
                         IconImage { anchors.centerIn: parent; implicitSize: 18; source: tray.modelData.icon }
+                        // Electron can publish a generic Chromium tray ID. Check the
+                        // menu before associating such an icon with ChatGPT.
+                        QsMenuOpener {
+                            id: appMenu
+                            menu: tray.modelData.id.startsWith("chrome_status_icon_") && tray.modelData.hasMenu
+                                ? tray.modelData.menu : null
+                        }
+                        QsMenuAnchor {
+                            id: contextMenu
+                            menu: tray.modelData.menu
+                            anchor.window: panel
+                            anchor.rect.x: tray.mapToItem(panel.contentItem, 0, 0).x
+                            anchor.rect.y: panel.height
+                        }
+                        function openApp() {
+                            const item = modelData
+                            const openChat = appMenu.children.values.find(e => e.text.replace(/&/g, "") === "Open ChatGPT")
+                            const appId = openChat ? "chatgpt" : item.id.toLowerCase().replace(/_status_icon_\d+$/, "")
+                            const window = ToplevelManager.toplevels.values.find(w =>
+                                appId && w.appId.toLowerCase() === appId && !w.parent)
+                            if (window) {
+                                if (window.minimized) window.minimized = false
+                                window.activate()
+                            } else if (openChat?.enabled) {
+                                openChat.triggered()
+                            } else if (appId === "steam") {
+                                Quickshell.execDetached(["steam", "steam://open/main"])
+                            } else if (item.onlyMenu && item.hasMenu) {
+                                contextMenu.open()
+                            } else {
+                                item.activate()
+                            }
+                        }
                         MouseArea {
                             anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
                             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                             onClicked: event => {
                                 if (event.button === Qt.MiddleButton) tray.modelData.secondaryActivate()
-                                else if (event.button === Qt.RightButton || tray.modelData.onlyMenu)
-                                    tray.modelData.display(panel, tray.mapToItem(panel.contentItem, 0, 0).x, panel.height)
-                                else tray.modelData.activate()
+                                else if (event.button === Qt.RightButton) {
+                                    if (tray.modelData.hasMenu && !contextMenu.visible) contextMenu.open()
+                                } else tray.openApp()
                             }
                         }
                     }
@@ -422,10 +468,122 @@ ShellRoot {
                     command: ["nm-connection-editor"]
                 }
                 Chip {
+                    id: volumeChip
                     readonly property var audio: root.sink?.audio
+                    readonly property bool headset: /headset|headphone|hs70/i.test(root.sink?.description ?? "")
+                    actionable: true
+                    audioControls: true
+                    Accessible.name: "Toggle mute"
+                    onClicked: if (audio) audio.muted = !audio.muted
+                    onVolumeStep: delta => {
+                        if (audio) audio.volume = Math.max(0, Math.min(1, audio.volume + delta * 0.05))
+                    }
                     width: !audio || audio.muted ? root.iconWidth : implicitWidth
-                    text: !audio || audio.muted ? "" : "  " + Math.round(audio.volume * 100) + "%"
-                    command: ["pavucontrol"]
+                    text: !audio || audio.muted ? "" : (headset ? "  " : "  ") + Math.round(audio.volume * 100) + "%"
+
+                    PopupWindow {
+                        id: audioPopup
+                        anchor.window: panel
+                        anchor.rect.x: panel.width - width - 12
+                        anchor.rect.y: panel.height - 1
+                        implicitWidth: 360
+                        implicitHeight: content.implicitHeight + 34
+                        color: "transparent"
+                        property bool open: false
+                        readonly property bool hovered: volumeChip.hovered || audioHover.hovered
+                        visible: open && !launcher.visible
+                        onHoveredChanged: {
+                            if (hovered) {
+                                audioDelay.stop()
+                                calendarPopup.open = false
+                                open = true
+                            } else audioDelay.restart()
+                        }
+                        Timer { id: audioDelay; interval: 300; onTriggered: audioPopup.open = false }
+                        HoverHandler { id: audioHover; parent: audioPopup.contentItem; blocking: false }
+                        onVisibleChanged: if (visible) audioReveal.restart()
+                        DrawerShape {
+                            id: audioSurface
+                            property real progress: 0
+                            width: audioPopup.width
+                            height: audioPopup.height * progress
+                            flare: 24
+                            gradientStart: -audioPopup.anchor.rect.x
+                            barWidth: panel.width
+                            NumberAnimation {
+                                id: audioReveal
+                                target: audioSurface
+                                property: "progress"
+                                from: 0; to: 1
+                                duration: 200
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+                        Item {
+                            x: 40; y: 16
+                            width: 280
+                            height: Math.max(0, audioSurface.height - 28)
+                            clip: true
+                            Column {
+                                id: content
+                                width: parent.width
+                                spacing: 6
+                                Text {
+                                    text: "Audio output"
+                                    color: "#ececee"
+                                    font.pixelSize: 18
+                                    font.weight: Font.DemiBold
+                                }
+                                Repeater {
+                                    model: root.audioOutputs
+                                    Chip {
+                                        required property var modelData
+                                        width: content.width
+                                        height: 34
+                                        selected: root.sink?.name === modelData.name
+                                        text: (selected ? "✓  " : "") + root.outputLabel(modelData)
+                                        actionable: true
+                                        enabled: !switchOutput.running
+                                        onClicked: root.selectOutput(modelData)
+                                    }
+                                }
+                                Text {
+                                    visible: !root.audioOutputs.length || switchOutput.failed
+                                    text: root.audioOutputs.length ? "Could not switch all audio streams" : "No audio outputs connected"
+                                    color: "#f2c982"
+                                }
+                                Row {
+                                    spacing: 8
+                                    Chip {
+                                        width: 32
+                                        actionable: true
+                                        enabled: !!volumeChip.audio
+                                        text: volumeChip.audio?.muted ? "" : ""
+                                        Accessible.name: "Toggle mute"
+                                        onClicked: volumeChip.clicked()
+                                    }
+                                    Controls.Slider {
+                                        width: 182; height: 28
+                                        enabled: !!volumeChip.audio
+                                        value: volumeChip.audio?.volume ?? 0
+                                        Accessible.name: "Volume"
+                                        onMoved: if (volumeChip.audio) volumeChip.audio.volume = value
+                                    }
+                                    Text {
+                                        height: 28
+                                        verticalAlignment: Text.AlignVCenter
+                                        color: "#ececee"
+                                        text: Math.round((volumeChip.audio?.volume ?? 0) * 100) + "%"
+                                    }
+                                }
+                                Chip {
+                                    width: content.width
+                                    text: "Advanced audio settings"
+                                    command: ["pavucontrol"]
+                                }
+                            }
+                        }
+                    }
                 }
                 Chip {
                     visible: !!root.status[2]
@@ -455,6 +613,7 @@ ShellRoot {
                         onHoveredChanged: {
                             if (hovered) {
                                 closeDelay.stop()
+                                audioPopup.open = false
                                 open = true
                             } else closeDelay.restart()
                         }
@@ -516,7 +675,7 @@ ShellRoot {
                                 y: 14
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: Qt.formatDate(calendarPopup.shownMonth, "MMMM yyyy")
-                                color: "#e4edf2"
+                                color: "#ececee"
                                 font.pixelSize: 18
                                 font.weight: Font.DemiBold
                             }
@@ -577,7 +736,7 @@ ShellRoot {
                                     Text {
                                         anchors.centerIn: parent
                                         text: model.day
-                                        color: today ? "#10252b" : model.month === days.month ? "#e4edf2" : "#748b97"
+                                        color: today ? "#10252b" : model.month === days.month ? "#ececee" : "#8f9297"
                                         font.pixelSize: 14
                                         font.bold: today
                                     }
