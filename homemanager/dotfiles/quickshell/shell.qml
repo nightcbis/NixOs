@@ -318,6 +318,7 @@ ShellRoot {
             PanelSurface {
                 readonly property bool launching: launcher.visible && launcher.screen === panel.screen
                 gapStart: launching ? (width - outline.width) / 2
+                    : cpuPopup.visible ? cpuPopup.anchor.rect.x
                     : paletteWindow.visible ? width - paletteWindow.width - 12
                     : bluetoothPopup.visible ? bluetoothPopup.anchor.rect.x
                     : clipboardPopup.visible ? clipboardPopup.anchor.rect.x
@@ -325,7 +326,8 @@ ShellRoot {
                     : audioPopup.visible ? audioPopup.anchor.rect.x
                     : batteryPopup.visible ? batteryPopup.anchor.rect.x
                     : calendarPopup.visible ? calendarPopup.anchor.rect.x : width
-                gapWidth: launching ? outline.width : paletteWindow.visible ? paletteWindow.width
+                gapWidth: launching ? outline.width : cpuPopup.visible ? cpuPopup.width
+                    : paletteWindow.visible ? paletteWindow.width
                     : bluetoothPopup.visible ? bluetoothPopup.width
                     : clipboardPopup.visible ? clipboardPopup.width
                     : networkPopup.visible ? networkPopup.width : audioPopup.visible ? audioPopup.width
@@ -357,7 +359,115 @@ ShellRoot {
                         onClicked: modelData.activate()
                     }
                 }
-                Chip { text: "  " + root.cpu; command: ["tmog"] }
+                Chip {
+                    id: cpuChip
+                    text: "  " + root.cpu
+                    actionable: false
+                    PopupWindow {
+                        id: cpuPopup
+                        property var activity: []
+                        Process {
+                            running: cpuPopup.visible
+                            command: ["gawk", "-f", Quickshell.shellPath("activity.awk")]
+                            stdout: SplitParser { onRead: data => cpuPopup.activity = data.split("\t") }
+                        }
+                        anchor.window: panel
+                        anchor.rect.x: Math.round(Math.max(12, Math.min(panel.width - width - 12, left.x + cpuChip.x + (cpuChip.width - width) / 2)))
+                        anchor.rect.y: panel.height - 1
+                        implicitWidth: 306
+                        implicitHeight: cpuContent.implicitHeight + 34
+                        color: "transparent"
+                        property bool open: false
+                        readonly property bool hovered: cpuChip.hovered || cpuHover.hovered
+                        visible: open && !launcher.visible
+                        onHoveredChanged: {
+                            if (hovered && !Theme.editor) {
+                                cpuDelay.stop()
+                                batteryPopup.open = false
+                                bluetoothPopup.open = false
+                                networkPopup.close()
+                                clipboardPopup.open = false
+                                calendarPopup.open = false
+                                audioPopup.open = false
+                                open = true
+                            } else cpuDelay.restart()
+                        }
+                        Timer { id: cpuDelay; interval: 300; onTriggered: cpuPopup.open = false }
+                        HoverHandler { id: cpuHover; parent: cpuPopup.contentItem; blocking: false }
+                        onVisibleChanged: {
+                            activity = []
+                            if (visible) cpuReveal.restart()
+                        }
+                        DrawerShape {
+                            id: cpuSurface
+                            property real progress: 0
+                            width: cpuPopup.width
+                            height: cpuPopup.height * progress
+                            flare: 24
+                            gradientStart: -cpuPopup.anchor.rect.x
+                            barWidth: panel.width
+                            NumberAnimation {
+                                id: cpuReveal
+                                target: cpuSurface
+                                property: "progress"
+                                from: 0; to: 1
+                                duration: 200
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+                        Item {
+                            x: 40; y: 16
+                            width: 226
+                            height: Math.max(0, cpuSurface.height - 28)
+                            clip: true
+                            Column {
+                                id: cpuContent
+                                width: parent.width
+                                spacing: 6
+                                Text {
+                                    text: "CPU usage  ·  " + root.cpu.split(" ").pop()
+                                    color: Theme.colors.text
+                                    font.pixelSize: 16
+                                    font.weight: Font.DemiBold
+                                }
+                                Rectangle { width: parent.width; height: 1; color: "#24ffffff" }
+                                Text {
+                                    text: "Top processes  ·  CPU (2 s)"
+                                    color: Theme.colors.muted
+                                    font.pixelSize: 12
+                                }
+                                Repeater {
+                                    model: 3
+                                    Item {
+                                        required property int index
+                                        width: cpuContent.width
+                                        height: 16
+                                        Text {
+                                            width: parent.width - 54
+                                            elide: Text.ElideRight
+                                            textFormat: Text.PlainText
+                                            color: Theme.colors.text
+                                            font.pixelSize: 13
+                                            text: cpuPopup.activity[index * 2] || (index ? "" : cpuPopup.activity.length ? "Idle" : "Sampling…")
+                                        }
+                                        Text {
+                                            anchors.right: parent.right
+                                            color: "#dedfe1"
+                                            font.pixelSize: 13
+                                            text: cpuPopup.activity[index * 2 + 1] ? cpuPopup.activity[index * 2 + 1] + "%" : ""
+                                        }
+                                    }
+                                }
+                                Chip {
+                                    width: parent.width
+                                    text: "Open Task Manager OG"
+                                    command: ["tmog"]
+                                    onClicked: cpuPopup.open = false
+                                }
+                            }
+                        }
+                    }
+                }
                 Row {
                     id: media
                     visible: !!root.player
@@ -496,6 +606,7 @@ ShellRoot {
                         onVisibleChanged: {
                             if (visible) {
                                 clipboardPopup.open = false
+                                cpuPopup.open = false
                                 networkPopup.close()
                                 audioPopup.open = batteryPopup.open = calendarPopup.open = false
                                 btReveal.restart()
@@ -556,6 +667,7 @@ ShellRoot {
                         onVisibleChanged: {
                             if (visible) {
                                 bluetoothPopup.open = false
+                                cpuPopup.open = false
                                 networkPopup.close()
                                 audioPopup.open = batteryPopup.open = calendarPopup.open = false
                                 clipReveal.restart()
@@ -622,6 +734,7 @@ ShellRoot {
                         onHoveredChanged: {
                             if (hovered && !Theme.editor) {
                                 netDelay.stop()
+                                cpuPopup.open = false
                                 bluetoothPopup.open = false
                                 clipboardPopup.open = false
                                 audioPopup.open = false
@@ -700,6 +813,7 @@ ShellRoot {
                             if (hovered && !Theme.editor) {
                                 audioDelay.stop()
                                 bluetoothPopup.open = false
+                                cpuPopup.open = false
                                 networkPopup.close()
                                 clipboardPopup.open = false
                                 calendarPopup.open = false
@@ -802,12 +916,6 @@ ShellRoot {
                     ink: level <= 15 ? Theme.colors.danger : level <= 30 ? Theme.colors.warning : Theme.colors.text
                     PopupWindow {
                         id: batteryPopup
-                        property var activity: []
-                        Process {
-                            running: batteryPopup.visible
-                            command: ["gawk", "-f", Quickshell.shellPath("activity.awk")]
-                            stdout: SplitParser { onRead: data => batteryPopup.activity = data.split("\t") }
-                        }
                         anchor.window: panel
                         anchor.rect.x: panel.width - width - 12
                         anchor.rect.y: panel.height - 1
@@ -821,6 +929,7 @@ ShellRoot {
                             if (hovered && !Theme.editor) {
                                 batteryDelay.stop()
                                 bluetoothPopup.open = false
+                                cpuPopup.open = false
                                 networkPopup.close()
                                 clipboardPopup.open = false
                                 calendarPopup.open = false
@@ -831,7 +940,6 @@ ShellRoot {
                         Timer { id: batteryDelay; interval: 300; onTriggered: batteryPopup.open = false }
                         HoverHandler { id: batteryHover; parent: batteryPopup.contentItem; blocking: false }
                         onVisibleChanged: {
-                            activity = []
                             if (visible) batteryReveal.restart()
                         }
                         DrawerShape {
@@ -893,34 +1001,6 @@ ShellRoot {
                                             + (watts > 0 ? "  ·  " + watts.toFixed(1) + " W" : "")
                                     }
                                 }
-                                Rectangle { width: parent.width; height: 1; color: "#24ffffff" }
-                                Text {
-                                    text: "Top processes  ·  CPU (2 s)"
-                                    color: Theme.colors.muted
-                                    font.pixelSize: 12
-                                }
-                                Repeater {
-                                    model: 3
-                                    Item {
-                                        required property int index
-                                        width: batteryContent.width
-                                        height: 16
-                                        Text {
-                                            width: parent.width - 54
-                                            elide: Text.ElideRight
-                                            textFormat: Text.PlainText
-                                            color: Theme.colors.text
-                                            font.pixelSize: 13
-                                            text: batteryPopup.activity[index * 2] || (index ? "" : batteryPopup.activity.length ? "Idle" : "Sampling…")
-                                        }
-                                        Text {
-                                            anchors.right: parent.right
-                                            color: "#dedfe1"
-                                            font.pixelSize: 13
-                                            text: batteryPopup.activity[index * 2 + 1] ? batteryPopup.activity[index * 2 + 1] + "%" : ""
-                                        }
-                                    }
-                                }
                             }
                         }
                     }
@@ -928,13 +1008,15 @@ ShellRoot {
                 PanelIcon {
                     text: "⚙"
                     id: settingsChip
-                    hint: "Shell colors"
+                    hint: "Power and colors"
                     actionable: false
                     onHoveredChanged: {
                         if (!hovered || launcher.visible || Theme.editor) return
                         bluetoothPopup.open = clipboardPopup.open = false
                         audioPopup.open = batteryPopup.open = calendarPopup.open = false
                         networkPopup.close()
+                        cpuPopup.open = false
+                        settingsScroll.contentY = 0
                         colorEditor.loadColor()
                         Theme.editor = paletteWindow
                     }
@@ -954,7 +1036,7 @@ ShellRoot {
                         WlrLayershell.layer: WlrLayer.Overlay
                         WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
                         implicitWidth: 414
-                        implicitHeight: colorEditor.implicitHeight + 48
+                        implicitHeight: Math.min(panel.screen.height - root.barHeight - 12, settingsContent.implicitHeight + 48)
                         color: "transparent"
                         function dismiss() {
                             Theme.colors = Theme.saved
@@ -974,13 +1056,33 @@ ShellRoot {
                             anchors.bottomMargin: 7
                             radius: 10
                             color: "#232529"
-                            ColorEditor {
-                                id: colorEditor
-                                enabled: !Theme.saving
-                                anchors.centerIn: parent
-                                width: parent.width - 28
-                                onFinished: paletteWindow.dismiss()
-                                Keys.onEscapePressed: paletteWindow.dismiss()
+                            Flickable {
+                                id: settingsScroll
+                                anchors.fill: parent
+                                anchors.margins: 14
+                                contentWidth: width
+                                contentHeight: settingsContent.implicitHeight
+                                clip: true
+                                boundsBehavior: Flickable.StopAtBounds
+                                interactive: contentHeight > height
+                                Controls.ScrollBar.vertical: Controls.ScrollBar {}
+                                Column {
+                                    id: settingsContent
+                                    width: settingsScroll.width
+                                    spacing: 12
+                                    enabled: !Theme.saving
+                                    PowerControls {
+                                        id: powerControls
+                                        width: parent.width
+                                        active: paletteWindow.visible
+                                    }
+                                    ColorEditor {
+                                        id: colorEditor
+                                        width: parent.width
+                                        onFinished: paletteWindow.dismiss()
+                                        Keys.onEscapePressed: paletteWindow.dismiss()
+                                    }
+                                }
                             }
                         }
                     }
@@ -1008,6 +1110,7 @@ ShellRoot {
                             if (hovered && !Theme.editor) {
                                 closeDelay.stop()
                                 bluetoothPopup.open = false
+                                cpuPopup.open = false
                                 networkPopup.close()
                                 clipboardPopup.open = false
                                 audioPopup.open = false

@@ -1,0 +1,68 @@
+import QtQuick
+import Quickshell.Io
+
+Column {
+    id: power
+    required property bool active
+    property string pending: ""
+    property string error: ""
+    readonly property var actions: [
+        {label: "Sleep", verb: "suspend"},
+        {label: "Restart", verb: "reboot"},
+        {label: "Shut down", verb: "poweroff"}
+    ]
+    spacing: 7
+    onActiveChanged: { pending = ""; error = "" }
+    onPendingChanged: if (pending) guard.restart()
+    Timer { id: guard; interval: 500 }
+    Process {
+        id: request
+        onExited: code => { if (code !== 0) power.error = "Power action unavailable" }
+    }
+    function confirm() {
+        const action = actions.find(a => a.label === pending)
+        if (!action || guard.running || request.running || !active) return
+        pending = ""
+        request.command = ["systemctl", action.verb]
+        request.running = true
+    }
+    component Option: Chip {
+        actionable: true
+        enabled: !request.running
+        color: hovered ? "#53565b" : "#383a40"
+        ink: "#ececee"
+    }
+    Text {
+        text: power.pending ? power.pending + " now?" : power.error || "Power"
+        color: power.error ? "#ffacb7" : "#ececee"
+        font.pixelSize: 15
+        font.weight: Font.DemiBold
+    }
+    Row {
+        visible: !power.pending
+        spacing: 6
+        Repeater {
+            model: power.actions
+            Option {
+                required property var modelData
+                text: modelData.label
+                width: (power.width - 12) / 3
+                onClicked: { power.error = ""; power.pending = text }
+            }
+        }
+    }
+    Row {
+        visible: !!power.pending
+        spacing: 6
+        Option { width: (power.width - 6)/2; text: "Cancel"; onClicked: power.pending = "" }
+        Option {
+            width: (power.width - 6)/2
+            ink: "#ffacb7"
+            enabled: !guard.running && !request.running
+            opacity: enabled ? 1 : 0.5
+            text: "Confirm " + power.pending
+            onClicked: power.confirm()
+        }
+    }
+    Rectangle { width: parent.width; height: 1; color: "#24ffffff" }
+}
