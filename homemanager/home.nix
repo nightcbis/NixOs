@@ -1,5 +1,9 @@
-{ config, pkgs, inputs, ... }:
+{ config, lib, pkgs, inputs, ... }:
 
+let
+  palette = import ./modules/theme.nix;
+  rgb = key: lib.removePrefix "#" palette.${key};
+in
 {
   nixpkgs = {
     config = {
@@ -55,6 +59,14 @@
   # plain files is through 'home.file'.
   home.file = {
     ".config/quickshell".source = ./dotfiles/quickshell;
+    # Read-only fallback for hosts without a local checkout.
+    ".config/quickshell-theme.nix".source = ./modules/theme.nix;
+    ".config/hypr/shell-borders.lua".source = pkgs.writeText "shell-borders.lua" ''
+      return {
+        active_border = { colors = {"rgba(${rgb "borderStart"}ee)", "rgba(${rgb "borderEnd"}ee)"}, angle = 45 },
+        inactive_border = "rgba(${rgb "borderInactive"}aa)",
+      }
+    '';
 
     #These are shared but some are not shared, so check luna.nix and nika.nix too
     ".config/hypr/hyprpaper.conf".source = ./dotfiles/hyprland/shared/hyprpaper.conf;

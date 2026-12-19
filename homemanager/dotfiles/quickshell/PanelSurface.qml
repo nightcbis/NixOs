@@ -11,11 +11,11 @@ Rectangle {
 
     gradient: Gradient {
         orientation: Gradient.Horizontal
-        GradientStop { position: 0; color: "#505258" }
-        GradientStop { position: 0.24; color: "#333539" }
-        GradientStop { position: 0.5; color: "#242528" }
-        GradientStop { position: 0.76; color: "#333539" }
-        GradientStop { position: 1; color: "#505258" }
+        GradientStop { position: 0; color: Theme.colors.edge }
+        GradientStop { position: 0.24; color: Theme.colors.middle }
+        GradientStop { position: 0.5; color: Theme.colors.center }
+        GradientStop { position: 0.76; color: Theme.colors.middle }
+        GradientStop { position: 1; color: Theme.colors.edge }
     }
 
     // Only the lower edge is visible. Leave it open where a drawer joins.

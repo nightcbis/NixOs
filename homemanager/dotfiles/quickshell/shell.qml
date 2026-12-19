@@ -22,11 +22,11 @@ ShellRoot {
         x2: start + span
         y1: 0
         y2: 0
-        GradientStop { position: 0; color: "#505258" }
-        GradientStop { position: 0.24; color: "#333539" }
-        GradientStop { position: 0.5; color: "#242528" }
-        GradientStop { position: 0.76; color: "#333539" }
-        GradientStop { position: 1; color: "#505258" }
+        GradientStop { position: 0; color: Theme.colors.edge }
+        GradientStop { position: 0.24; color: Theme.colors.middle }
+        GradientStop { position: 0.5; color: Theme.colors.center }
+        GradientStop { position: 0.76; color: Theme.colors.middle }
+        GradientStop { position: 1; color: Theme.colors.edge }
     }
 
     // Leave the top edge open. The two curves meet the bar horizontally.
@@ -184,7 +184,7 @@ ShellRoot {
                 Text {
                     visible: !search.text && !search.preeditText
                     text: "Search applications…"
-                    color: "#b9babc"
+                    color: Theme.colors.muted
                     font: search.font
                 }
                 onTextChanged: {
@@ -235,7 +235,7 @@ ShellRoot {
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         font.pixelSize: 15
-                        color: "#ececee"
+                        color: Theme.colors.text
                     }
                     MouseArea {
                         id: mouse
@@ -250,13 +250,13 @@ ShellRoot {
                 anchors.centerIn: parent
                 visible: results.count === 0
                 text: launcher.query ? "No applications found" : "No recent apps yet. Type to search."
-                color: "#b9babc"
+                color: Theme.colors.muted
             }
         }
     }
 
     property string cpu
-    property var status: ["Disconnected", "Off", "", ""]
+    property var status: ["", "", "", ""]
     // Keep the same player available for Resume, even with multiple paused apps.
     readonly property var playing: Mpris.players.values.find(p => p.isPlaying) ?? null
     property var lastPlaying: null
@@ -264,7 +264,7 @@ ShellRoot {
     readonly property var player: playing ?? (lastPlaying?.playbackState === MprisPlaybackState.Paused
         ? lastPlaying : Mpris.players.values.find(p => p.playbackState === MprisPlaybackState.Paused) ?? null)
 
-    readonly property int iconWidth: 30
+    readonly property int iconWidth: 23
     component PanelIcon: Chip {
         width: root.iconWidth
         Accessible.name: hint
@@ -318,9 +318,18 @@ ShellRoot {
             PanelSurface {
                 readonly property bool launching: launcher.visible && launcher.screen === panel.screen
                 gapStart: launching ? (width - outline.width) / 2
+                    : paletteWindow.visible ? width - paletteWindow.width - 12
+                    : bluetoothPopup.visible ? bluetoothPopup.anchor.rect.x
+                    : clipboardPopup.visible ? clipboardPopup.anchor.rect.x
+                    : networkPopup.visible ? width - networkPopup.width - 12
                     : audioPopup.visible ? audioPopup.anchor.rect.x
+                    : batteryPopup.visible ? batteryPopup.anchor.rect.x
                     : calendarPopup.visible ? calendarPopup.anchor.rect.x : width
-                gapWidth: launching ? outline.width : audioPopup.visible ? audioPopup.width
+                gapWidth: launching ? outline.width : paletteWindow.visible ? paletteWindow.width
+                    : bluetoothPopup.visible ? bluetoothPopup.width
+                    : clipboardPopup.visible ? clipboardPopup.width
+                    : networkPopup.visible ? networkPopup.width : audioPopup.visible ? audioPopup.width
+                    : batteryPopup.visible ? batteryPopup.width
                     : calendarPopup.visible ? calendarPopup.width : 0
             }
 
@@ -339,10 +348,10 @@ ShellRoot {
                             : String(modelData.id)
                         actionable: true
                         selected: modelData.focused
-                        color: modelData.focused ? "#d6d6d6"
+                        color: modelData.focused ? Theme.colors.focus
                              : modelData.active ? "#64676c"
-                             : hovered ? "#53565b" : "#414347"
-                        ink: modelData.focused ? "#202020" : "#fafafa"
+                             : hovered ? "#53565b" : Theme.colors.inactive
+                        ink: modelData.focused ? Theme.colors.focusText : "#fafafa"
                         border.width: hovered ? 1 : 0
                         border.color: "#80ececee"
                         onClicked: modelData.activate()
@@ -384,7 +393,7 @@ ShellRoot {
                 Accessible.role: Accessible.Button
                 Accessible.name: "Open application launcher"
                 onHoveredChanged: {
-                    if (hovered && !launcher.visible) titleDelay.restart()
+                    if (hovered && !launcher.visible && !Theme.editor) titleDelay.restart()
                     else titleDelay.stop()
                 }
                 Timer {
@@ -401,13 +410,14 @@ ShellRoot {
                 anchors.right: parent.right
                 anchors.rightMargin: 7
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 2
+                spacing: 1
                 Repeater {
+                    id: trayItems
                     model: SystemTray.items
                     Item {
                         id: tray
                         required property var modelData
-                        width: root.iconWidth
+                        width: 31
                         height: 28
                         IconImage { anchors.centerIn: parent; implicitSize: 18; source: tray.modelData.icon }
                         // Electron can publish a generic Chromium tray ID. Check the
@@ -456,19 +466,213 @@ ShellRoot {
                         }
                     }
                 }
-                PanelIcon {
-                    text: hint === "Off" ? "󰂲" : hint === "On" ? "󰂯" : "󰂱"
-                    hint: root.status[1]
-                    command: ["blueman-manager"]
+                Item {
+                    visible: trayItems.count > 0
+                    width: 15
+                    height: 28
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 1
+                        height: 18
+                        color: "#50ffffff"
+                    }
                 }
-                PanelIcon { text: ""; hint: "Clipboard"; command: ["nwg-clipman"] }
                 PanelIcon {
-                    hint: root.status[0]
+                    id: bluetoothChip
+                    text: radios.connected ? "󰂱" : radios.powered ? "󰂯" : "󰂲"
+                    hint: "Bluetooth"
+                    actionable: false
+                    onHoveredChanged: if (hovered && !launcher.visible && !Theme.editor) bluetoothPopup.open = true
+                    PopupWindow {
+                        id: bluetoothPopup
+                        anchor.window: panel
+                        anchor.rect.x: panel.width - width - 12
+                        anchor.rect.y: panel.height - 1
+                        implicitWidth: 374
+                        implicitHeight: radios.implicitHeight + 32
+                        color: "transparent"
+                        property bool open: false
+                        visible: open && !launcher.visible
+                        onVisibleChanged: {
+                            if (visible) {
+                                clipboardPopup.open = false
+                                networkPopup.close()
+                                audioPopup.open = batteryPopup.open = calendarPopup.open = false
+                                btReveal.restart()
+                            } else open = false
+                        }
+                        HoverHandler { id: btHover; parent: bluetoothPopup.contentItem; blocking: false }
+                        Timer {
+                            interval: 350
+                            running: bluetoothPopup.open && !bluetoothChip.hovered && !btHover.hovered
+                            onTriggered: bluetoothPopup.open = false
+                        }
+                        DrawerShape {
+                            id: btSurface
+                            property real progress: 0
+                            width: bluetoothPopup.width
+                            height: bluetoothPopup.height * progress
+                            flare: 24
+                            gradientStart: -bluetoothPopup.anchor.rect.x
+                            barWidth: panel.width
+                            NumberAnimation {
+                                id: btReveal
+                                target: btSurface
+                                property: "progress"
+                                from: 0; to: 1
+                                duration: 200
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+                        Item {
+                            x: 40; y: 16
+                            width: bluetoothPopup.width - 80
+                            height: Math.max(0, btSurface.height - 28)
+                            clip: true
+                            BluetoothView {
+                                id: radios
+                                width: parent.width
+                                onCloseRequested: bluetoothPopup.open = false
+                            }
+                        }
+                    }
+                }
+                PanelIcon {
+                    id: clipboardChip
+                    text: ""
+                    hint: "Clipboard history"
+                    actionable: false
+                    onHoveredChanged: if (hovered && !launcher.visible && !Theme.editor) clipboardPopup.open = true
+                    PopupWindow {
+                        id: clipboardPopup
+                        anchor.window: panel
+                        anchor.rect.x: panel.width - width - 12
+                        anchor.rect.y: panel.height - 1
+                        implicitWidth: 374
+                        implicitHeight: clips.implicitHeight + 32
+                        color: "transparent"
+                        property bool open: false
+                        visible: open && !launcher.visible
+                        onVisibleChanged: {
+                            if (visible) {
+                                bluetoothPopup.open = false
+                                networkPopup.close()
+                                audioPopup.open = batteryPopup.open = calendarPopup.open = false
+                                clipReveal.restart()
+                            } else open = false
+                        }
+                        HoverHandler { id: clipHover; parent: clipboardPopup.contentItem; blocking: false }
+                        Timer {
+                            interval: 350
+                            running: clipboardPopup.open && !clipboardChip.hovered && !clipHover.hovered
+                            onTriggered: clipboardPopup.open = false
+                        }
+                        DrawerShape {
+                            id: clipSurface
+                            property real progress: 0
+                            width: clipboardPopup.width
+                            height: clipboardPopup.height * progress
+                            flare: 24
+                            gradientStart: -clipboardPopup.anchor.rect.x
+                            barWidth: panel.width
+                            NumberAnimation {
+                                id: clipReveal
+                                target: clipSurface
+                                property: "progress"
+                                from: 0; to: 1
+                                duration: 200
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+                        Item {
+                            x: 40; y: 16
+                            width: clipboardPopup.width - 80
+                            height: Math.max(0, clipSurface.height - 28)
+                            clip: true
+                            ClipboardView {
+                                id: clips
+                                width: parent.width
+                                active: clipboardPopup.visible
+                                onCloseRequested: clipboardPopup.open = false
+                            }
+                        }
+                    }
+                }
+                PanelIcon {
+                    hint: networkView.wired ? "ethernet" : networkView.current ? "wifi" : "disconnected"
                     text: hint.startsWith("wifi") ? "󰤢" : hint.startsWith("ethernet") ? "󰈀" : "󰤠"
-                    command: ["nm-connection-editor"]
+                    id: networkChip
+                    actionable: false
+                    PanelWindow {
+                        id: networkPopup
+                        screen: panel.screen
+                        anchors { top: true; right: true }
+                        margins { top: root.barHeight - 1; right: 12 }
+                        exclusionMode: ExclusionMode.Ignore
+                        WlrLayershell.layer: WlrLayer.Overlay
+                        WlrLayershell.keyboardFocus: expanded ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+                        implicitWidth: 374
+                        implicitHeight: networkView.implicitHeight + 32
+                        color: "transparent"
+                        property bool expanded: false
+                        property bool open: false
+                        readonly property bool hovered: networkChip.hovered || netHover.hovered
+                        visible: (open || expanded) && !launcher.visible
+                        function close() { expanded = false; open = false }
+                        onHoveredChanged: {
+                            if (hovered && !Theme.editor) {
+                                netDelay.stop()
+                                bluetoothPopup.open = false
+                                clipboardPopup.open = false
+                                audioPopup.open = false
+                                batteryPopup.open = false
+                                calendarPopup.open = false
+                                open = true
+                            } else netDelay.restart()
+                        }
+                        Timer { id: netDelay; interval: 300; onTriggered: networkPopup.open = false }
+                        HoverHandler { id: netHover; parent: networkPopup.contentItem; blocking: false }
+                        onVisibleChanged: {
+                            if (visible) netReveal.restart()
+                            else close()
+                        }
+                        DrawerShape {
+                            id: netSurface
+                            property real progress: 0
+                            width: networkPopup.width
+                            height: networkPopup.height * progress
+                            flare: 24
+                            gradientStart: -(panel.width - width - 12)
+                            barWidth: panel.width
+                            NumberAnimation {
+                                id: netReveal
+                                target: netSurface
+                                property: "progress"
+                                from: 0; to: 1
+                                duration: 200
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+                        Item {
+                            x: 40; y: 16
+                            width: networkPopup.width - 80
+                            height: Math.max(0, netSurface.height - 28)
+                            clip: true
+                            NetworkView {
+                                id: networkView
+                                width: parent.width
+                                active: networkPopup.visible
+                                expanded: networkPopup.expanded
+                                onManageRequested: networkPopup.expanded = true
+                                onCloseRequested: networkPopup.close()
+                                Keys.onEscapePressed: networkPopup.close()
+                            }
+                        }
+                    }
                 }
                 Chip {
                     id: volumeChip
+                    horizontalPadding: 5
                     readonly property var audio: root.sink?.audio
                     readonly property bool headset: /headset|headphone|hs70/i.test(root.sink?.description ?? "")
                     actionable: true
@@ -493,9 +697,13 @@ ShellRoot {
                         readonly property bool hovered: volumeChip.hovered || audioHover.hovered
                         visible: open && !launcher.visible
                         onHoveredChanged: {
-                            if (hovered) {
+                            if (hovered && !Theme.editor) {
                                 audioDelay.stop()
+                                bluetoothPopup.open = false
+                                networkPopup.close()
+                                clipboardPopup.open = false
                                 calendarPopup.open = false
+                                batteryPopup.open = false
                                 open = true
                             } else audioDelay.restart()
                         }
@@ -530,7 +738,7 @@ ShellRoot {
                                 spacing: 6
                                 Text {
                                     text: "Audio output"
-                                    color: "#ececee"
+                                    color: Theme.colors.text
                                     font.pixelSize: 18
                                     font.weight: Font.DemiBold
                                 }
@@ -550,7 +758,7 @@ ShellRoot {
                                 Text {
                                     visible: !root.audioOutputs.length || switchOutput.failed
                                     text: root.audioOutputs.length ? "Could not switch all audio streams" : "No audio outputs connected"
-                                    color: "#f2c982"
+                                    color: Theme.colors.warning
                                 }
                                 Row {
                                     spacing: 8
@@ -572,7 +780,7 @@ ShellRoot {
                                     Text {
                                         height: 28
                                         verticalAlignment: Text.AlignVCenter
-                                        color: "#ececee"
+                                        color: Theme.colors.text
                                         text: Math.round((volumeChip.audio?.volume ?? 0) * 100) + "%"
                                     }
                                 }
@@ -586,23 +794,209 @@ ShellRoot {
                     }
                 }
                 Chip {
-                    visible: !!root.status[2]
-                    readonly property int level: Number(root.status[2])
-                    text: (root.status[3] === "Charging" ? "" : "") + "  " + level + "%"
-                    hint: root.status[3]
-                    ink: level <= 15 ? "#ff8899" : level <= 30 ? "#ffcc66" : "#eeeeee"
+                    id: batteryChip
+                    horizontalPadding: 5
+                    visible: !!root.status[0]
+                    readonly property int level: Number(root.status[0])
+                    text: (root.status[1] === "Charging" ? "" : "") + "  " + level + "%"
+                    ink: level <= 15 ? Theme.colors.danger : level <= 30 ? Theme.colors.warning : Theme.colors.text
+                    PopupWindow {
+                        id: batteryPopup
+                        property var activity: []
+                        Process {
+                            running: batteryPopup.visible
+                            command: ["gawk", "-f", Quickshell.shellPath("activity.awk")]
+                            stdout: SplitParser { onRead: data => batteryPopup.activity = data.split("\t") }
+                        }
+                        anchor.window: panel
+                        anchor.rect.x: panel.width - width - 12
+                        anchor.rect.y: panel.height - 1
+                        implicitWidth: 306
+                        implicitHeight: batteryContent.implicitHeight + 34
+                        color: "transparent"
+                        property bool open: false
+                        readonly property bool hovered: batteryChip.hovered || batteryHover.hovered
+                        visible: open && !launcher.visible
+                        onHoveredChanged: {
+                            if (hovered && !Theme.editor) {
+                                batteryDelay.stop()
+                                bluetoothPopup.open = false
+                                networkPopup.close()
+                                clipboardPopup.open = false
+                                calendarPopup.open = false
+                                audioPopup.open = false
+                                open = true
+                            } else batteryDelay.restart()
+                        }
+                        Timer { id: batteryDelay; interval: 300; onTriggered: batteryPopup.open = false }
+                        HoverHandler { id: batteryHover; parent: batteryPopup.contentItem; blocking: false }
+                        onVisibleChanged: {
+                            activity = []
+                            if (visible) batteryReveal.restart()
+                        }
+                        DrawerShape {
+                            id: batterySurface
+                            property real progress: 0
+                            width: batteryPopup.width
+                            height: batteryPopup.height * progress
+                            flare: 24
+                            gradientStart: -batteryPopup.anchor.rect.x
+                            barWidth: panel.width
+                            NumberAnimation {
+                                id: batteryReveal
+                                target: batterySurface
+                                property: "progress"
+                                from: 0; to: 1
+                                duration: 200
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+                        Item {
+                            x: 40; y: 16
+                            width: 226
+                            height: Math.max(0, batterySurface.height - 28)
+                            clip: true
+                            Column {
+                                id: batteryContent
+                                width: parent.width
+                                spacing: 6
+                                Text {
+                                    width: parent.width
+                                    color: Theme.colors.text
+                                    font.pixelSize: 16
+                                    font.weight: Font.DemiBold
+                                    text: root.status[1] + "  ·  " + batteryChip.level + "%"
+                                }
+                                Rectangle {
+                                    width: parent.width
+                                    height: 5
+                                    radius: 3
+                                    color: "#40000000"
+                                    Rectangle {
+                                        width: parent.width * batteryChip.level / 100
+                                        height: parent.height
+                                        radius: 3
+                                        color: batteryChip.level <= 30 ? batteryChip.ink : Theme.colors.accent
+                                    }
+                                }
+                                Text {
+                                    color: "#dedfe1"
+                                    font.pixelSize: 13
+                                    text: {
+                                        const state = root.status[1]
+                                        const m = Number(root.status[2])
+                                        const watts = Number(root.status[3])
+                                        if (state === "Full") return "Fully charged"
+                                        if (state !== "Charging" && state !== "Discharging") return "No active charge or drain"
+                                        const time = (m >= 60 ? Math.floor(m / 60) + "h " : "") + m % 60 + "m"
+                                        return (m > 0 ? "≈ " + time + (state === "Charging" ? " to full" : " left") : "Estimating time…")
+                                            + (watts > 0 ? "  ·  " + watts.toFixed(1) + " W" : "")
+                                    }
+                                }
+                                Rectangle { width: parent.width; height: 1; color: "#24ffffff" }
+                                Text {
+                                    text: "Top processes  ·  CPU (2 s)"
+                                    color: Theme.colors.muted
+                                    font.pixelSize: 12
+                                }
+                                Repeater {
+                                    model: 3
+                                    Item {
+                                        required property int index
+                                        width: batteryContent.width
+                                        height: 16
+                                        Text {
+                                            width: parent.width - 54
+                                            elide: Text.ElideRight
+                                            textFormat: Text.PlainText
+                                            color: Theme.colors.text
+                                            font.pixelSize: 13
+                                            text: batteryPopup.activity[index * 2] || (index ? "" : batteryPopup.activity.length ? "Idle" : "Sampling…")
+                                        }
+                                        Text {
+                                            anchors.right: parent.right
+                                            color: "#dedfe1"
+                                            font.pixelSize: 13
+                                            text: batteryPopup.activity[index * 2 + 1] ? batteryPopup.activity[index * 2 + 1] + "%" : ""
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                PanelIcon {
+                    text: "⚙"
+                    id: settingsChip
+                    hint: "Shell colors"
+                    actionable: false
+                    onHoveredChanged: {
+                        if (!hovered || launcher.visible || Theme.editor) return
+                        bluetoothPopup.open = clipboardPopup.open = false
+                        audioPopup.open = batteryPopup.open = calendarPopup.open = false
+                        networkPopup.close()
+                        colorEditor.loadColor()
+                        Theme.editor = paletteWindow
+                    }
+                    PanelWindow {
+                        id: paletteWindow
+                        screen: panel.screen
+                        visible: Theme.editor === paletteWindow
+                        HoverHandler { id: editorHover; parent: paletteWindow.contentItem; blocking: false }
+                        Timer {
+                            interval: 350
+                            running: paletteWindow.visible && !settingsChip.hovered && !editorHover.hovered
+                            onTriggered: paletteWindow.dismiss()
+                        }
+                        anchors { top: true; right: true }
+                        margins { top: root.barHeight - 1; right: 12 }
+                        exclusionMode: ExclusionMode.Ignore
+                        WlrLayershell.layer: WlrLayer.Overlay
+                        WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+                        implicitWidth: 414
+                        implicitHeight: colorEditor.implicitHeight + 48
+                        color: "transparent"
+                        function dismiss() {
+                            Theme.colors = Theme.saved
+                            Theme.editor = null
+                        }
+                        DrawerShape {
+                            anchors.fill: parent
+                            gradientStart: -(panel.width - width - 12)
+                            barWidth: panel.width
+                            flare: 18
+                        }
+                        // Keep the controls readable even when the preview has low contrast.
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: 23
+                            anchors.topMargin: 8
+                            anchors.bottomMargin: 7
+                            radius: 10
+                            color: "#232529"
+                            ColorEditor {
+                                id: colorEditor
+                                enabled: !Theme.saving
+                                anchors.centerIn: parent
+                                width: parent.width - 28
+                                onFinished: paletteWindow.dismiss()
+                                Keys.onEscapePressed: paletteWindow.dismiss()
+                            }
+                        }
+                    }
                 }
                 Chip {
                     actionable: true
                     id: clockChip
-                    ink: "#ffffff"
+                    horizontalPadding: 5
+                    ink: Theme.colors.clock
                     property bool showDate: false
                     text: Qt.formatDateTime(clock.date, showDate ? "yyyy-MM-dd HH:mm:ss" : "dddd HH:mm:ss")
                     onClicked: showDate = !showDate
 
                     PopupWindow {
                         id: calendarPopup
-                        readonly property color weekColor: "#f2c982"
+                        readonly property color weekColor: Theme.colors.warning
                         anchor.window: panel
                         anchor.rect.x: panel.width - width - 12
                         anchor.rect.y: panel.height - 1
@@ -611,9 +1005,13 @@ ShellRoot {
                         property bool open: false
                         visible: open && !launcher.visible
                         onHoveredChanged: {
-                            if (hovered) {
+                            if (hovered && !Theme.editor) {
                                 closeDelay.stop()
+                                bluetoothPopup.open = false
+                                networkPopup.close()
+                                clipboardPopup.open = false
                                 audioPopup.open = false
+                                batteryPopup.open = false
                                 open = true
                             } else closeDelay.restart()
                         }
@@ -675,7 +1073,7 @@ ShellRoot {
                                 y: 14
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: Qt.formatDate(calendarPopup.shownMonth, "MMMM yyyy")
-                                color: "#ececee"
+                                color: Theme.colors.text
                                 font.pixelSize: 18
                                 font.weight: Font.DemiBold
                             }
@@ -695,7 +1093,7 @@ ShellRoot {
                                 delegate: Text {
                                     required property string shortName
                                     text: shortName
-                                    color: "#94e2d5"
+                                    color: Theme.colors.accent
                                     font.pixelSize: 12
                                     horizontalAlignment: Text.AlignHCenter
                                     verticalAlignment: Text.AlignVCenter
@@ -731,12 +1129,12 @@ ShellRoot {
                                     Rectangle {
                                         anchors.centerIn: parent
                                         width: 28; height: 28; radius: 8
-                                        color: today ? "#94e2d5" : "transparent"
+                                        color: today ? Theme.colors.accent : "transparent"
                                     }
                                     Text {
                                         anchors.centerIn: parent
                                         text: model.day
-                                        color: today ? "#10252b" : model.month === days.month ? "#ececee" : "#8f9297"
+                                        color: today ? "#10252b" : model.month === days.month ? Theme.colors.text : "#8f9297"
                                         font.pixelSize: 14
                                         font.bold: today
                                     }

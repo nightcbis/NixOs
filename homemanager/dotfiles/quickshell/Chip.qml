@@ -12,7 +12,8 @@ Rectangle {
     property bool audioControls: false
     signal clicked()
     signal volumeStep(real delta)
-    implicitWidth: label.implicitWidth + 18
+    property int horizontalPadding: 9
+    implicitWidth: label.implicitWidth + 2 * horizontalPadding
     implicitHeight: 28
     radius: 8
     property bool actionable: command.length > 0
@@ -26,7 +27,7 @@ Rectangle {
         verticalAlignment: Text.AlignVCenter
         textFormat: Text.PlainText
         elide: Text.ElideRight
-        color: chip.selected ? "#10252b" : "#ececee"
+        color: chip.selected ? "#10252b" : Theme.colors.text
         font.family: "Roboto"
         font.pixelSize: 13
         font.weight: Font.Medium
