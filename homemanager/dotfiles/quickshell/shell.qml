@@ -116,20 +116,36 @@ ShellRoot {
         }
         readonly property var recentIds: historyFile.text().split("\n").filter(Boolean)
 
+        readonly property int recentLimit: 8
+        readonly property var pinnedIds: Prefs.data.launcherPins ?? []
+
+        function togglePin(id) {
+            const pins = pinnedIds.includes(id) ? pinnedIds.filter(key => key !== id) : pinnedIds.concat([id])
+            Prefs.set("launcherPins", pins)
+            search.forceActiveFocus()
+        }
+
         function launch(app) {
             if (!app) return
             showing = false
             app.execute()
             const ids = [app.id, ...recentIds.filter(id => id !== app.id)]
-            historyFile.setText(ids.slice(0, 8).join("\n"))
+            // Keep pinned launches in chronological order for later unpinning.
+            let unpinned = 0
+            historyFile.setText(ids.filter(id => pinnedIds.includes(id) || ++unpinned <= recentLimit).join("\n"))
         }
 
         readonly property string query: search.text.trim().toLowerCase()
         readonly property var apps: DesktopEntries.applications.values.slice()
             .sort((a, b) => a.name.localeCompare(b.name))
         readonly property var matches: {
-            if (!query)
-                return recentIds.map(id => apps.find(app => app.id === id)).filter(Boolean)
+            if (!query) {
+                const byId = new Map(apps.map(app => [app.id, app]))
+                const pinned = pinnedIds.map(id => byId.get(id)).filter(Boolean)
+                const recent = recentIds.filter(id => !pinnedIds.includes(id))
+                    .map(id => byId.get(id)).filter(Boolean).slice(0, recentLimit)
+                return pinned.concat(recent)
+            }
             const first = [], rest = []
             for (const app of apps) {
                 const name = app.name.toLowerCase()
@@ -212,12 +228,18 @@ ShellRoot {
                 anchors { fill: parent; margins: 10; topMargin: 70 }
                 clip: true
                 model: launcher.matches
+                boundsBehavior: Flickable.StopAtBounds
+                Controls.ScrollBar.vertical: Controls.ScrollBar {
+                    id: scroll
+                    policy: results.contentHeight > results.height ? Controls.ScrollBar.AlwaysOn : Controls.ScrollBar.AlwaysOff
+                }
                 keyNavigationWraps: true
                 highlightMoveDuration: 80
                 delegate: Rectangle {
                     id: row
                     required property var modelData
-                    width: results.width
+                    readonly property bool pinned: launcher.pinnedIds.includes(modelData.id)
+                    width: results.width - (scroll.visible ? scroll.width + 3 : 0)
                     height: 47
                     radius: 8
                     color: ListView.isCurrentItem ? "#33ffffff" : mouse.containsMouse ? "#20ffffff" : "transparent"
@@ -235,7 +257,7 @@ ShellRoot {
                         font.pixelSize: 18
                     }
                     Text {
-                        anchors { left: parent.left; leftMargin: 54; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                        anchors { left: parent.left; leftMargin: 54; right: pin.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
                         text: row.modelData.name
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
@@ -244,10 +266,40 @@ ShellRoot {
                     }
                     MouseArea {
                         id: mouse
-                        anchors.fill: parent
+                        anchors { left: parent.left; right: pin.left; top: parent.top; bottom: parent.bottom }
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: launcher.launch(row.modelData)
+                    }
+                    Rectangle {
+                        id: pin
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: 4 }
+                        width: 38; height: 38; radius: 8
+                        color: pinMouse.containsMouse ? "#25ffffff" : "transparent"
+                        Accessible.role: Accessible.Button
+                        Accessible.name: (row.pinned ? "Unpin " : "Pin ") + row.modelData.name
+                        Accessible.onPressAction: launcher.togglePin(row.modelData.id)
+                        Shape {
+                            anchors.centerIn: parent
+                            width: 20; height: 20
+                            rotation: row.pinned ? 0 : 35
+                            opacity: row.pinned || pinMouse.containsMouse ? 1 : 0.65
+                            ShapePath {
+                                strokeWidth: 1.6
+                                strokeColor: row.pinned ? Theme.readable(Theme.colors.accent, Theme.colors.center) : Theme.foreground
+                                fillColor: row.pinned ? strokeColor : "transparent"
+                                joinStyle: ShapePath.RoundJoin
+                                capStyle: ShapePath.RoundCap
+                                PathSvg { path: "M5 2 H15 L13 5 V9 L16 12 V13 H4 V12 L7 9 V5 Z M10 13 V19" }
+                            }
+                        }
+                        MouseArea {
+                            id: pinMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: launcher.togglePin(row.modelData.id)
+                        }
                     }
                 }
             }
