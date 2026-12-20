@@ -811,19 +811,10 @@ ShellRoot {
                     ink: Prefs.ink("Media")
                     hint: root.player?.isPlaying ? "Pause" : "Play"
                     readonly property string symbol: root.player?.isPlaying ? "󰏤" : "󰐊"
-                    width: root.iconWidth + wave.implicitWidth + 6
-                    Text {
-                        width: root.iconWidth
-                        anchors.verticalCenter: parent.verticalCenter
-                        horizontalAlignment: Text.AlignHCenter
-                        text: media.symbol
-                        color: media.ink
-                        font.family: "Roboto"
-                        font.pixelSize: 13
-                    }
+                    width: wave.implicitWidth + 12
                     Row {
                         id: wave
-                        x: root.iconWidth
+                        x: 6
                         height: 20
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 2
