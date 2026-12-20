@@ -20,7 +20,7 @@
   gameMode = "#ff6060";
 
   # Hyprland window borders
-  borderStart = "#33ccff";
-  borderEnd = "#00ff99";
-  borderInactive = "#595959";
+  borderStart = "#B9BABC";
+  borderEnd = "#333539";
+  borderInactive = "#000000";
 }

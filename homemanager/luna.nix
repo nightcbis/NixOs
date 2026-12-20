@@ -3,7 +3,7 @@
 }:
 
 {
-  imports = [ ./home.nix ];
+  imports = [ ./home.nix ./modules/luna-ai ];
 
   home.file = {
     ".config/hypr/hyprland-autostart.lua".source = ./dotfiles/hyprland/luna/hyprland-autostart.lua;
