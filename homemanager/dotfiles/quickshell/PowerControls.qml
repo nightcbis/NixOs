@@ -7,9 +7,10 @@ Column {
     property string pending: ""
     property string error: ""
     readonly property var actions: [
-        {label: "Sleep", verb: "suspend"},
-        {label: "Restart", verb: "reboot"},
-        {label: "Shut down", verb: "poweroff"}
+        {label: "Screens off", command: ["hyprctl", "dispatch", 'hl.dsp.dpms({ action = "disable" })']},
+        {label: "Sleep", command: ["systemctl", "suspend"]},
+        {label: "Restart", command: ["systemctl", "reboot"]},
+        {label: "Shut down", command: ["systemctl", "poweroff"]}
     ]
     spacing: 7
     onActiveChanged: { pending = ""; error = "" }
@@ -23,7 +24,7 @@ Column {
         const action = actions.find(a => a.label === pending)
         if (!action || guard.running || request.running || !active) return
         pending = ""
-        request.command = ["systemctl", action.verb]
+        request.command = action.command
         request.running = true
     }
     component Option: Chip {
@@ -38,7 +39,8 @@ Column {
         font.pixelSize: 17
         font.weight: Font.DemiBold
     }
-    Row {
+    Grid {
+        columns: 2
         visible: !power.pending
         spacing: 6
         Repeater {
@@ -46,7 +48,7 @@ Column {
             Option {
                 required property var modelData
                 text: modelData.label
-                width: (power.width - 12) / 3
+                width: (power.width - 6) / 2
                 onClicked: { power.error = ""; power.pending = text }
             }
         }
