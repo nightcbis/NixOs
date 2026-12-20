@@ -53,7 +53,7 @@ PopupWindow {
         dragging = ""
         destination = -1
         leave.restart()
-        if (drop && target > 0 && /^0x[0-9a-f]+$/i.test(address))
+        if (drop && target > 0 && target !== workspace?.id && /^0x[0-9a-f]+$/i.test(address))
             Quickshell.execDetached(["hyprctl","dispatch","hl.dsp.window.move({workspace="+target+',window="address:'+address+'",follow=false})'])
     }
     anchor.window: bar
@@ -159,42 +159,39 @@ PopupWindow {
                 }
             }
         }
-        Flow {
+        Row {
             id: targets
             x: 9
             y: desktop.y + desktop.height + 6
             width: desktop.width
-            spacing: 4
+            spacing: 2
             Repeater {
-                model: preview.visible ? Hyprland.workspaces.values.filter(w=>w.id>0 && w!==preview.workspace).concat([null]) : []
+                model: 9
                 Rectangle {
                     id: target
-                    required property var modelData
-                    readonly property int number: modelData?.id ?? (Math.max(0,...Hyprland.workspaces.values.map(w=>w.id))+1)
-                    width: 43
-                    height: 32
+                    required property int index
+                    readonly property int number: index + 1
+                    readonly property bool current: preview.workspace?.id === number
+                    width: (targets.width - 8 * targets.spacing) / 9
+                    height: 26
                     radius: 5
-                    clip: true
-                    color: Theme.colors.inactive
-                    border.color: preview.destination === number ? Theme.colors.accent : Theme.colors.edge
-                    border.width: 2
-                    Repeater {
-                        model: target.modelData?.toplevels ?? null
-                        Rectangle {
-                            required property var modelData
-                            readonly property var info: modelData.lastIpcObject
-                            readonly property var mon: target.modelData?.monitor
-                            x: 3 + ((info?.at?.[0] ?? 0)-(mon?.x ?? 0))*37*(mon?.scale || 1)/(mon?.width || 1600)
-                            y: 3 + ((info?.at?.[1] ?? 0)-(mon?.y ?? 0))*26*(mon?.scale || 1)/(mon?.height || 900)
-                            width: Math.max(1,(info?.size?.[0] || 0)*37*(mon?.scale || 1)/(mon?.width || 1600)-1)
-                            height: Math.max(1,(info?.size?.[1] || 0)*26*(mon?.scale || 1)/(mon?.height || 900)-1)
-                            color: "#38ffffff"
+                    color: current ? Theme.colors.focus : Theme.colors.inactive
+                    border.color: Theme.colors.accent
+                    border.width: !current && preview.destination === number ? 2 : mouse.containsMouse ? 1 : 0
+                    MouseArea {
+                        id: mouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            preview.ready = false
+                            Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.focus({workspace=" + target.number + "})"])
                         }
                     }
                     Text {
                         anchors.centerIn: parent
-                        text: target.modelData ? target.number : "+"
-                        color: Theme.readable(Theme.colors.text,Theme.colors.inactive)
+                        text: target.number
+                        color: Theme.readable(target.current ? Theme.colors.focusText : Theme.colors.text, target.color.toString())
                         font.bold: true
                     }
                 }
