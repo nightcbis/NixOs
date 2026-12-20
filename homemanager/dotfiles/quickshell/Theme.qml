@@ -25,6 +25,20 @@ Singleton {
     property var editor: null
     property var saved: defaults
     property var colors: saved
+    function luminance(hex) {
+        const channel = i => {
+            const c = parseInt(hex.slice(i,i+2),16) / 255
+            return c <= 0.04045 ? c/12.92 : Math.pow((c+0.055)/1.055,2.4)
+        }
+        return channel(1)*0.2126 + channel(3)*0.7152 + channel(5)*0.0722
+    }
+    function readable(fg,bg) {
+        if (!Prefs.data.contrast) return fg
+        const a = luminance(fg), b = luminance(bg)
+        return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05) >= 4.5 ? fg : b > 0.179 ? "#000000" : "#ffffff"
+    }
+    readonly property string foreground: readable(colors.text,colors.edge)
+    readonly property string secondary: readable(colors.muted,colors.edge)
     readonly property bool saving: writer.running
     property string saveError: ""
     readonly property var helper: ["bash", Quickshell.shellPath("palette.sh")]

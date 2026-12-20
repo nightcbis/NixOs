@@ -27,7 +27,7 @@ Rectangle {
         verticalAlignment: Text.AlignVCenter
         textFormat: Text.PlainText
         elide: Text.ElideRight
-        color: chip.selected ? "#10252b" : Theme.colors.text
+        color: chip.selected ? "#10252b" : Theme.foreground
         font.family: "Roboto"
         font.pixelSize: 13
         font.weight: Font.Medium

@@ -114,6 +114,15 @@ hl.config({
     },
 })
 
+-- Blur only the painted portions of the shell and its attached drawers.
+hl.layer_rule({
+    name = "quickshell-blur",
+    match = { namespace = "^quickshell$" },
+    blur = true,
+    blur_popups = true,
+    ignore_alpha = 0.15,
+})
+
 -- Default curves and animations, see https://wiki.hypr.land/Configuring/Advanced-and-Cool/Animations/
 hl.curve("easeOutQuint",   { type = "bezier", points = { {0.23, 1},    {0.32, 1}    } })
 hl.curve("easeInOutCubic", { type = "bezier", points = { {0.65, 0.05}, {0.36, 1}    } })

@@ -13,7 +13,7 @@ import Quickshell.Widgets
 
 ShellRoot {
     id: root
-    readonly property int barHeight: 34
+    readonly property int barHeight: Prefs.data.height
     // Continue the taskbar gradient in screen coordinates across the join.
     component JoinedGradient: LinearGradient {
         required property real start
@@ -35,7 +35,8 @@ ShellRoot {
         required property real flare
         required property real gradientStart
         required property real barWidth
-        readonly property real corner: Math.min(12, height / 2)
+        readonly property real corner: Math.min(Prefs.data.radius, height / 2)
+        opacity: Prefs.data.opacity/100
         readonly property real leftEdge: flare + 0.5
         readonly property real rightEdge: width - leftEdge
         visible: height > 1
@@ -71,13 +72,11 @@ ShellRoot {
         }
     }
 
-    PanelWindow {
+    FadingPanel {
         id: launcher
-        visible: false
         anchors { top: true; bottom: true; left: true; right: true }
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
         color: "transparent"
         readonly property int barBottom: root.barHeight
 
@@ -89,15 +88,15 @@ ShellRoot {
         }
 
         function toggle(output) {
-            if (visible) {
-                visible = false
+            if (showing) {
+                showing = false
                 return
             }
             screen = output
             search.clear()
             results.currentIndex = 0
             results.positionViewAtBeginning()
-            visible = true
+            showing = true
             reveal.restart()
             search.forceActiveFocus()
         }
@@ -119,7 +118,7 @@ ShellRoot {
 
         function launch(app) {
             if (!app) return
-            visible = false
+            showing = false
             app.execute()
             const ids = [app.id, ...recentIds.filter(id => id !== app.id)]
             historyFile.setText(ids.slice(0, 8).join("\n"))
@@ -141,7 +140,7 @@ ShellRoot {
             return first.concat(rest)
         }
 
-        MouseArea { anchors.fill: parent; onClicked: launcher.visible = false }
+        MouseArea { anchors.fill: parent; onClicked: launcher.showing = false }
         Rectangle {
             anchors { fill: parent; topMargin: launcher.barBottom }
             color: "#40000000"
@@ -182,7 +181,7 @@ ShellRoot {
             TextInput {
                 id: search
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 20 }
-                color: "#ffffff"
+                color: Theme.readable(Theme.colors.text,Theme.colors.center)
                 font.pixelSize: 19
                 clip: true
                 focus: true
@@ -190,14 +189,14 @@ ShellRoot {
                 Text {
                     visible: !search.text && !search.preeditText
                     text: "Search applications…"
-                    color: Theme.colors.muted
+                    color: Theme.secondary
                     font: search.font
                 }
                 onTextChanged: {
                     results.currentIndex = 0
                     results.positionViewAtBeginning()
                 }
-                Keys.onEscapePressed: launcher.visible = false
+                Keys.onEscapePressed: launcher.showing = false
                 Keys.onDownPressed: results.incrementCurrentIndex()
                 Keys.onUpPressed: results.decrementCurrentIndex()
                 onAccepted: launcher.launch(launcher.matches[results.currentIndex])
@@ -232,7 +231,7 @@ ShellRoot {
                         anchors.centerIn: appIcon
                         visible: !appIcon.source.toString()
                         text: row.modelData.name.charAt(0).toUpperCase()
-                        color: "#dedfe1"
+                        color: Theme.foreground
                         font.pixelSize: 18
                     }
                     Text {
@@ -241,7 +240,7 @@ ShellRoot {
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         font.pixelSize: 15
-                        color: Theme.colors.text
+                        color: Theme.foreground
                     }
                     MouseArea {
                         id: mouse
@@ -256,7 +255,7 @@ ShellRoot {
                 anchors.centerIn: parent
                 visible: results.count === 0
                 text: launcher.query ? "No applications found" : "No recent apps yet. Type to search."
-                color: Theme.colors.muted
+                color: Theme.secondary
             }
         }
     }
@@ -288,6 +287,9 @@ ShellRoot {
     }
 
     property var status: ["", "", "", ""]
+    property var powerHistory: []
+    readonly property bool sharing: status[9] === "1" || Pipewire.links.values.some(l =>
+        l.state === PwLinkState.Active && /screencast|xdg-desktop-portal|screen.?capture/i.test(l.source?.name || ""))
     // Keep the same player available for Resume, even with multiple paused apps.
     readonly property var playing: Mpris.players.values.find(p => p.isPlaying) ?? null
     property var lastPlaying: null
@@ -353,16 +355,24 @@ ShellRoot {
     Process {
         running: true
         command: ["bash", Quickshell.shellPath("status.sh")]
-        stdout: SplitParser { onRead: data => root.status = data.split("\t") }
+        stdout: SplitParser { onRead: data => {
+            root.status = data.split("\t")
+            const now = Date.now()
+            const points = root.powerHistory.filter(p => now-p.time <= 60000)
+            if (root.status[3]) points.push({time:now,watts:Number(root.status[3])})
+            root.powerHistory = points
+        } }
     }
 
-    readonly property var outputs: Quickshell.screens.filter(s => ["DP-1", "eDP-1"].includes(s.name))
+    readonly property var outputs: Quickshell.screens.filter(s => Prefs.outputs.includes(s.name))
 
     Variants {
         model: root.outputs
         PanelWindow {
             id: panel
             required property var modelData
+            property var previewOwner: null
+            RenameWorkspace { id: renameDialog; screen: panel.screen }
             screen: modelData
             anchors { top: true; left: true; right: true }
             implicitHeight: root.barHeight
@@ -390,38 +400,50 @@ ShellRoot {
                     : calendarPopup.visible ? calendarPopup.width : 0
             }
 
-            Row {
+            WidgetStrip {
                 id: left
                 x: 7
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 3
-                Repeater {
-                    model: Hyprland.workspaces
-                    Chip {
-                        required property var modelData
-                        visible: modelData.id > 0
-                        text: modelData.name && modelData.name !== String(modelData.id)
-                            ? modelData.id + " - " + modelData.name
-                            : String(modelData.id)
-                        actionable: true
-                        selected: modelData.focused
-                        color: modelData.focused ? Theme.colors.focus
-                             : modelData.active ? "#64676c"
-                             : hovered ? "#53565b" : Theme.colors.inactive
-                        ink: modelData.focused ? Theme.colors.focusText : "#fafafa"
-                        border.width: hovered ? 1 : 0
-                        border.color: "#80ececee"
-                        onClicked: modelData.activate()
+                order: Prefs.data.left
+                widgets: ({"Workspaces":workspaceRow,"CPU":cpuChip,"Media":media})
+                Row {
+                    id: workspaceRow
+                    visible: Prefs.shown("Workspaces")
+                    x: left.positions.Workspaces
+                    spacing: 3
+                    Repeater {
+                        model: Hyprland.workspaces
+                        WorkspaceButton {
+                            id: workspaceChip
+                            onRename: renameDialog.edit(modelData)
+
+                            WorkspacePreview {
+                                bar: panel
+                                chip: workspaceChip
+                                paletteColors: Theme.colors
+                                requested: workspaceChip.hovered && !renameDialog.visible && !launcher.visible && !Theme.editor
+                            }
+                        }
                     }
                 }
                 Chip {
                     id: cpuChip
+                    x: left.positions.CPU
+                    visible: Prefs.shown("CPU")
                     text: "  " + root.cpu + (root.gameModeActive ? "   Gamemode active" : "")
-                    ink: root.gameModeActive ? Theme.colors.gameMode : Theme.colors.text
+                    ink: root.gameModeActive ? Theme.colors.gameMode : Prefs.ink("CPU")
                     actionable: false
                     PopupWindow {
                         id: cpuPopup
                         property var activity: []
+                        property var temps: []
+                        function temperature(value) { return Number(value) > 0 ? Math.round(value/1000) + " °C" : "—" }
+                        Process {
+                            running: cpuPopup.visible
+                            command: ["bash", Quickshell.shellPath("sensors.sh")]
+                            stdout: SplitParser { onRead: data => cpuPopup.temps = data.split("\t") }
+                        }
                         Process {
                             running: cpuPopup.visible
                             command: ["gawk", "-f", Quickshell.shellPath("activity.awk")]
@@ -435,7 +457,11 @@ ShellRoot {
                         color: "transparent"
                         property bool open: false
                         readonly property bool hovered: cpuChip.hovered || cpuHover.hovered
-                        visible: open && !launcher.visible
+                        readonly property bool showing: open && !launcher.visible
+                        property real fade: showing ? 1 : 0
+                        Behavior on fade { NumberAnimation { duration: 155; easing.type: Easing.OutCubic } }
+                        visible: showing || fade > 0
+                        contentItem.opacity: fade
                         onHoveredChanged: {
                             if (hovered && !Theme.editor) {
                                 cpuDelay.stop()
@@ -482,60 +508,21 @@ ShellRoot {
                                 spacing: 6
                                 Text {
                                     text: "CPU usage  ·  " + root.cpu.split(" ").pop()
-                                    color: Theme.colors.text
+                                    color: Theme.foreground
                                     font.pixelSize: 16
                                     font.weight: Font.DemiBold
                                 }
-                                Canvas {
-                                    id: cpuChart
+                                Text {
+                                    color: Theme.secondary
+                                    font.pixelSize: 13
+                                    text: "CPU  " + cpuPopup.temperature(cpuPopup.temps[0]) + "      GPU  " + cpuPopup.temperature(cpuPopup.temps[1])
+                                }
+                                HistoryGraph {
                                     width: parent.width
-                                    height: 85
-                                    readonly property var samples: cpuPopup.visible ? root.cpuHistory : []
-                                    readonly property string accent: Theme.colors.accent
-                                    onSamplesChanged: if (cpuPopup.visible) requestPaint()
-                                    onAccentChanged: requestPaint()
-                                    onPaint: {
-                                        const ctx = getContext("2d")
-                                        ctx.clearRect(0, 0, width, height)
-                                        const right = width - 38
-                                        const bottom = height - 19
-                                        const y = value => bottom - value * (bottom - 7) / 100
-                                        ctx.font = "11px Roboto"
-                                        ctx.fillStyle = Theme.colors.muted
-                                        ctx.textAlign = "right"
-                                        for (const tick of [0, 50, 100]) {
-                                            ctx.fillText(tick + "%", width, y(tick) + 4)
-                                            ctx.beginPath()
-                                            ctx.moveTo(0, y(tick))
-                                            ctx.lineTo(right, y(tick))
-                                            ctx.lineWidth = 1
-                                            ctx.strokeStyle = "#35ffffff"
-                                            ctx.stroke()
-                                        }
-                                        ctx.fillText("Now", right, height - 2)
-                                        ctx.textAlign = "left"
-                                        ctx.fillText("60 s ago", 0, height - 2)
-                                        if (!samples.length) return
-                                        const last = samples[samples.length - 1]
-                                        const x = t => right - (last.time - t) * right / 60000
-                                        ctx.beginPath()
-                                        ctx.moveTo(x(samples[0].time), y(samples[0].usage))
-                                        for (const point of samples) ctx.lineTo(x(point.time), y(point.usage))
-                                        ctx.lineWidth = 2
-                                        ctx.lineJoin = "round"
-                                        ctx.strokeStyle = accent
-                                        ctx.stroke()
-                                        ctx.lineTo(right, bottom)
-                                        ctx.lineTo(x(samples[0].time), bottom)
-                                        ctx.closePath()
-                                        ctx.fillStyle = accent
-                                        ctx.globalAlpha = 0.15
-                                        ctx.fill()
-                                        ctx.globalAlpha = 1
-                                        ctx.beginPath()
-                                        ctx.arc(right, y(last.usage), 3, 0, Math.PI * 2)
-                                        ctx.fill()
-                                    }
+                                    samples: cpuPopup.visible ? root.cpuHistory : []
+                                    series: [{ key: "usage", color: Theme.colors.accent }]
+                                    peak: 100
+                                    formatTick: n => n + "%"
                                 }
                                 Column {
                                     id: memory
@@ -549,13 +536,13 @@ ShellRoot {
                                         height: 18
                                         Text {
                                             text: "Memory"
-                                            color: Theme.colors.text
+                                            color: Theme.foreground
                                             font.pixelSize: 13
                                             font.weight: Font.Medium
                                         }
                                         Text {
                                             anchors.right: parent.right
-                                            color: Theme.colors.text
+                                            color: Theme.foreground
                                             font.pixelSize: 13
                                             text: memory.valid ? (memory.used / 1048576).toFixed(1) + " / "
                                                 + (root.ramTotal / 1048576).toFixed(1) + " GiB  ·  "
@@ -597,20 +584,20 @@ ShellRoot {
                                         wrapMode: Text.Wrap
                                         textFormat: Text.PlainText
                                         text: gameStats.fields[1] || (gameStats.fields.length ? "Client names unavailable" : "Checking registered clients…")
-                                        color: Theme.colors.text
+                                        color: Theme.foreground
                                     }
                                     Text {
                                         width: parent.width
                                         wrapMode: Text.Wrap
                                         text: gameStats.fields[0] || ""
-                                        color: Theme.colors.muted
+                                        color: Theme.secondary
                                         font.pixelSize: 12
                                     }
                                 }
                                 Rectangle { width: parent.width; height: 1; color: "#24ffffff" }
                                 Text {
                                     text: "Top processes  ·  CPU (2 s)"
-                                    color: Theme.colors.muted
+                                    color: Theme.secondary
                                     font.pixelSize: 12
                                 }
                                 Repeater {
@@ -623,13 +610,13 @@ ShellRoot {
                                             width: parent.width - 54
                                             elide: Text.ElideRight
                                             textFormat: Text.PlainText
-                                            color: Theme.colors.text
+                                            color: Theme.foreground
                                             font.pixelSize: 13
                                             text: cpuPopup.activity[index * 2] || (index ? "" : cpuPopup.activity.length ? "Idle" : "Sampling…")
                                         }
                                         Text {
                                             anchors.right: parent.right
-                                            color: "#dedfe1"
+                                            color: Theme.foreground
                                             font.pixelSize: 13
                                             text: cpuPopup.activity[index * 2 + 1] ? cpuPopup.activity[index * 2 + 1] + "%" : ""
                                         }
@@ -648,9 +635,11 @@ ShellRoot {
                 }
                 Row {
                     id: media
-                    visible: !!root.player
+                    x: left.positions.Media
+                    visible: Prefs.shown("Media") && !!root.player
                     spacing: 2
                     PanelIcon {
+                        ink: Prefs.ink("Media")
                         Accessible.name: "Previous"
                         text: "󰒮"
                         actionable: true
@@ -658,6 +647,7 @@ ShellRoot {
                         onClicked: root.player?.previous()
                     }
                     PanelIcon {
+                        ink: Prefs.ink("Media")
                         Accessible.name: root.player?.isPlaying ? "Pause" : "Play"
                         text: root.player?.isPlaying ? "󰏤" : "󰐊"
                         actionable: true
@@ -665,6 +655,7 @@ ShellRoot {
                         onClicked: root.player?.togglePlaying()
                     }
                     PanelIcon {
+                        ink: Prefs.ink("Media")
                         Accessible.name: "Next"
                         text: "󰒭"
                         actionable: true
@@ -690,83 +681,95 @@ ShellRoot {
                     onTriggered: if (!launcher.visible) launcher.toggle(panel.screen)
                 }
                 width: Math.min(Math.max(44, implicitWidth), Math.max(0, panel.width - 2 * Math.max(left.x + left.width, right.width + right.anchors.rightMargin) - 22))
-                visible: width > 40
+                visible: width > 40 && Prefs.shown("Title")
+                ink: Theme.readable(Prefs.data.accents.Title || Theme.colors.text,Theme.colors.center)
             }
 
-            Row {
+            WidgetStrip {
                 id: right
                 anchors.right: parent.right
                 anchors.rightMargin: 7
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 1
-                Repeater {
-                    id: trayItems
-                    model: SystemTray.items
-                    Item {
-                        id: tray
-                        required property var modelData
-                        width: 31
-                        height: 28
-                        IconImage { anchors.centerIn: parent; implicitSize: 18; source: tray.modelData.icon }
-                        // Electron can publish a generic Chromium tray ID. Check the
-                        // menu before associating such an icon with ChatGPT.
-                        QsMenuOpener {
-                            id: appMenu
-                            menu: tray.modelData.id.startsWith("chrome_status_icon_") && tray.modelData.hasMenu
-                                ? tray.modelData.menu : null
-                        }
-                        QsMenuAnchor {
-                            id: contextMenu
-                            menu: tray.modelData.menu
-                            anchor.window: panel
-                            anchor.rect.x: tray.mapToItem(panel.contentItem, 0, 0).x
-                            anchor.rect.y: panel.height
-                        }
-                        function openApp() {
-                            const item = modelData
-                            const openChat = appMenu.children.values.find(e => e.text.replace(/&/g, "") === "Open ChatGPT")
-                            const appId = openChat ? "chatgpt" : item.id.toLowerCase().replace(/_status_icon_\d+$/, "")
-                            const window = ToplevelManager.toplevels.values.find(w =>
-                                appId && w.appId.toLowerCase() === appId && !w.parent)
-                            if (window) {
-                                if (window.minimized) window.minimized = false
-                                window.activate()
-                            } else if (openChat?.enabled) {
-                                openChat.triggered()
-                            } else if (appId === "steam") {
-                                Quickshell.execDetached(["steam", "steam://open/main"])
-                            } else if (item.onlyMenu && item.hasMenu) {
-                                contextMenu.open()
-                            } else {
-                                item.activate()
+                order: Prefs.data.right
+                widgets: ({Tray:trayGroup, Bluetooth:bluetoothChip, Clipboard:clipboardChip, Network:networkChip, Microphone:micChip, Volume:volumeChip, Battery:batteryChip, Settings:settingsChip, Clock:clockChip})
+                Row {
+                    id: trayGroup
+                    spacing: 1
+                    x: right.positions.Tray
+                    visible: Prefs.shown("Tray") && trayItems.count > 0
+                    Repeater {
+                        id: trayItems
+                        model: SystemTray.items
+                        Item {
+                            id: tray
+                            required property var modelData
+                            width: 31
+                            height: 28
+                            IconImage { anchors.centerIn: parent; implicitSize: 18; source: tray.modelData.icon }
+                            // Electron can publish a generic Chromium tray ID. Check the
+                            // menu before associating such an icon with ChatGPT.
+                            QsMenuOpener {
+                                id: appMenu
+                                menu: tray.modelData.id.startsWith("chrome_status_icon_") && tray.modelData.hasMenu
+                                    ? tray.modelData.menu : null
                             }
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-                            onClicked: event => {
-                                if (event.button === Qt.MiddleButton) tray.modelData.secondaryActivate()
-                                else if (event.button === Qt.RightButton) {
-                                    if (tray.modelData.hasMenu && !contextMenu.visible) contextMenu.open()
-                                } else tray.openApp()
+                            QsMenuAnchor {
+                                id: contextMenu
+                                menu: tray.modelData.menu
+                                anchor.window: panel
+                                anchor.rect.x: tray.mapToItem(panel.contentItem, 0, 0).x
+                                anchor.rect.y: panel.height
+                            }
+                            function openApp() {
+                                const item = modelData
+                                const openChat = appMenu.children.values.find(e => e.text.replace(/&/g, "") === "Open ChatGPT")
+                                const appId = openChat ? "chatgpt" : item.id.toLowerCase().replace(/_status_icon_\d+$/, "")
+                                const window = ToplevelManager.toplevels.values.find(w =>
+                                    appId && w.appId.toLowerCase() === appId && !w.parent)
+                                if (window) {
+                                    if (window.minimized) window.minimized = false
+                                    window.activate()
+                                } else if (openChat?.enabled) {
+                                    openChat.triggered()
+                                } else if (appId === "steam") {
+                                    Quickshell.execDetached(["steam", "steam://open/main"])
+                                } else if (item.onlyMenu && item.hasMenu) {
+                                    contextMenu.open()
+                                } else {
+                                    item.activate()
+                                }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                                onClicked: event => {
+                                    if (event.button === Qt.MiddleButton) tray.modelData.secondaryActivate()
+                                    else if (event.button === Qt.RightButton) {
+                                        if (tray.modelData.hasMenu && !contextMenu.visible) contextMenu.open()
+                                    } else tray.openApp()
+                                }
                             }
                         }
                     }
-                }
-                Item {
-                    visible: trayItems.count > 0
-                    width: 15
-                    height: 28
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: 1
-                        height: 18
-                        color: "#50ffffff"
+                    Item {
+                        visible: trayItems.count > 0
+                        width: 15
+                        height: 28
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 1
+                            height: 18
+                            color: Prefs.data.accents.Tray || "#50ffffff"
+                        }
                     }
                 }
                 PanelIcon {
                     id: bluetoothChip
+                    x: right.positions.Bluetooth
+                    visible: Prefs.shown("Bluetooth")
+                    ink: Prefs.ink("Bluetooth")
                     text: radios.connected ? "󰂱" : radios.powered ? "󰂯" : "󰂲"
                     hint: "Bluetooth"
                     actionable: false
@@ -780,7 +783,11 @@ ShellRoot {
                         implicitHeight: radios.implicitHeight + 32
                         color: "transparent"
                         property bool open: false
-                        visible: open && !launcher.visible
+                        readonly property bool showing: open && !launcher.visible
+                        property real fade: showing ? 1 : 0
+                        Behavior on fade { NumberAnimation { duration: 155; easing.type: Easing.OutCubic } }
+                        visible: showing || fade > 0
+                        contentItem.opacity: fade
                         onVisibleChanged: {
                             if (visible) {
                                 clipboardPopup.open = false
@@ -828,6 +835,9 @@ ShellRoot {
                 }
                 PanelIcon {
                     id: clipboardChip
+                    x: right.positions.Clipboard
+                    visible: Prefs.shown("Clipboard")
+                    ink: Prefs.ink("Clipboard")
                     text: ""
                     hint: "Clipboard history"
                     actionable: false
@@ -841,7 +851,11 @@ ShellRoot {
                         implicitHeight: clips.implicitHeight + 32
                         color: "transparent"
                         property bool open: false
-                        visible: open && !launcher.visible
+                        readonly property bool showing: open && !launcher.visible
+                        property real fade: showing ? 1 : 0
+                        Behavior on fade { NumberAnimation { duration: 155; easing.type: Easing.OutCubic } }
+                        visible: showing || fade > 0
+                        contentItem.opacity: fade
                         onVisibleChanged: {
                             if (visible) {
                                 bluetoothPopup.open = false
@@ -892,6 +906,9 @@ ShellRoot {
                     hint: networkView.wired ? "ethernet" : networkView.current ? "wifi" : "disconnected"
                     text: hint.startsWith("wifi") ? "󰤢" : hint.startsWith("ethernet") ? "󰈀" : "󰤠"
                     id: networkChip
+                    x: right.positions.Network
+                    visible: Prefs.shown("Network")
+                    ink: Prefs.ink("Network")
                     actionable: false
                     PanelWindow {
                         id: networkPopup
@@ -907,7 +924,11 @@ ShellRoot {
                         property bool expanded: false
                         property bool open: false
                         readonly property bool hovered: networkChip.hovered || netHover.hovered
-                        visible: (open || expanded) && !launcher.visible
+                        readonly property bool showing: (open || expanded) && !launcher.visible
+                        property real fade: showing ? 1 : 0
+                        Behavior on fade { NumberAnimation { duration: 155; easing.type: Easing.OutCubic } }
+                        visible: showing || fade > 0
+                        contentItem.opacity: fade
                         function close() { expanded = false; open = false }
                         onHoveredChanged: {
                             if (hovered && !Theme.editor) {
@@ -963,10 +984,11 @@ ShellRoot {
                 }
                 PanelIcon {
                     id: micChip
-                    visible: root.microphones.length > 0
+                    x: right.positions.Microphone
+                    visible: Prefs.shown("Microphone") && root.microphones.length > 0
                     readonly property bool muted: root.microphones.every(n => n.audio.muted)
                     text: muted ? "" : ""
-                    ink: muted ? Theme.colors.muted : "#ff6060"
+                    ink: muted ? Theme.secondary : Prefs.ink("Microphone","#ff6060")
                     hint: muted ? "Unmute recording inputs" : "Mute recording inputs"
                     actionable: true
                     onClicked: {
@@ -982,7 +1004,11 @@ ShellRoot {
                         implicitHeight: micInfo.implicitHeight + 32
                         color: "transparent"
                         mask: Region {}
-                        visible: micChip.visible && micChip.hovered && !launcher.visible && !Theme.editor
+                        readonly property bool showing: micChip.visible && micChip.hovered && !launcher.visible && !Theme.editor
+                        property real fade: showing ? 1 : 0
+                        Behavior on fade { NumberAnimation { duration: 155; easing.type: Easing.OutCubic } }
+                        visible: showing || fade > 0
+                        contentItem.opacity: fade
                         onVisibleChanged: if (visible) {
                             audioPopup.open = bluetoothPopup.open = clipboardPopup.open = false
                             cpuPopup.open = batteryPopup.open = calendarPopup.open = false
@@ -1012,7 +1038,7 @@ ShellRoot {
                                     textFormat: Text.PlainText
                                     wrapMode: Text.Wrap
                                     text: modelData.properties?.["application.name"] || modelData.description || modelData.name
-                                    color: Theme.colors.text
+                                    color: Theme.foreground
                                 }
                             }
                         }
@@ -1020,6 +1046,9 @@ ShellRoot {
                 }
                 Chip {
                     id: volumeChip
+                    x: right.positions.Volume
+                    visible: Prefs.shown("Volume")
+                    ink: Prefs.ink("Volume")
                     horizontalPadding: 5
                     readonly property var audio: root.sink?.audio
                     readonly property bool headset: /headset|headphone|hs70/i.test(root.sink?.description ?? "")
@@ -1043,7 +1072,11 @@ ShellRoot {
                         color: "transparent"
                         property bool open: false
                         readonly property bool hovered: volumeChip.hovered || audioHover.hovered
-                        visible: open && !launcher.visible
+                        readonly property bool showing: open && !launcher.visible
+                        property real fade: showing ? 1 : 0
+                        Behavior on fade { NumberAnimation { duration: 155; easing.type: Easing.OutCubic } }
+                        visible: showing || fade > 0
+                        contentItem.opacity: fade
                         onHoveredChanged: {
                             if (hovered && !Theme.editor) {
                                 audioDelay.stop()
@@ -1087,7 +1120,7 @@ ShellRoot {
                                 spacing: 6
                                 Text {
                                     text: "Audio output"
-                                    color: Theme.colors.text
+                                    color: Theme.foreground
                                     font.pixelSize: 18
                                     font.weight: Font.DemiBold
                                 }
@@ -1129,7 +1162,7 @@ ShellRoot {
                                     Text {
                                         height: 28
                                         verticalAlignment: Text.AlignVCenter
-                                        color: Theme.colors.text
+                                        color: Theme.foreground
                                         text: Math.round((volumeChip.audio?.volume ?? 0) * 100) + "%"
                                     }
                                 }
@@ -1144,22 +1177,27 @@ ShellRoot {
                 }
                 Chip {
                     id: batteryChip
+                    x: right.positions.Battery
                     horizontalPadding: 5
-                    visible: !!root.status[0]
+                    visible: Prefs.shown("Battery") && !!root.status[0]
                     readonly property int level: Number(root.status[0])
                     text: (root.status[1] === "Charging" ? "" : "") + "  " + level + "%"
-                    ink: level <= 15 ? Theme.colors.danger : level <= 30 ? Theme.colors.warning : Theme.colors.text
+                    ink: level <= 15 ? Theme.colors.danger : level <= 30 ? Theme.colors.warning : Prefs.ink("Battery")
                     PopupWindow {
                         id: batteryPopup
                         anchor.window: panel
                         anchor.rect.x: panel.width - width - 12
                         anchor.rect.y: panel.height - 1
-                        implicitWidth: 306
+                        implicitWidth: 346
                         implicitHeight: batteryContent.implicitHeight + 34
                         color: "transparent"
                         property bool open: false
                         readonly property bool hovered: batteryChip.hovered || batteryHover.hovered
-                        visible: open && !launcher.visible
+                        readonly property bool showing: open && !launcher.visible
+                        property real fade: showing ? 1 : 0
+                        Behavior on fade { NumberAnimation { duration: 155; easing.type: Easing.OutCubic } }
+                        visible: showing || fade > 0
+                        contentItem.opacity: fade
                         onHoveredChanged: {
                             if (hovered && !Theme.editor) {
                                 batteryDelay.stop()
@@ -1196,7 +1234,7 @@ ShellRoot {
                         }
                         Item {
                             x: 40; y: 16
-                            width: 226
+                            width: 266
                             height: Math.max(0, batterySurface.height - 28)
                             clip: true
                             Column {
@@ -1205,7 +1243,7 @@ ShellRoot {
                                 spacing: 6
                                 Text {
                                     width: parent.width
-                                    color: Theme.colors.text
+                                    color: Theme.foreground
                                     font.pixelSize: 16
                                     font.weight: Font.DemiBold
                                     text: root.status[1] + "  ·  " + batteryChip.level + "%"
@@ -1223,19 +1261,20 @@ ShellRoot {
                                     }
                                 }
                                 Text {
-                                    color: "#dedfe1"
+                                    color: Theme.foreground
                                     font.pixelSize: 13
                                     text: {
                                         const state = root.status[1]
                                         const m = Number(root.status[2])
-                                        const watts = Number(root.status[3])
-                                        if (state === "Full") return "Fully charged"
+
+                                        if (state === "Full") return "Charge complete"
                                         if (state !== "Charging" && state !== "Discharging") return "No active charge or drain"
                                         const time = (m >= 60 ? Math.floor(m / 60) + "h " : "") + m % 60 + "m"
                                         return (m > 0 ? "≈ " + time + (state === "Charging" ? " to full" : " left") : "Estimating time…")
-                                            + (watts > 0 ? "  ·  " + watts.toFixed(1) + " W" : "")
+
                                     }
                                 }
+                                BatteryDetails { width: parent.width; stats: root.status; history: root.powerHistory }
                             }
                         }
                     }
@@ -1243,6 +1282,17 @@ ShellRoot {
                 PanelIcon {
                     text: "⚙"
                     id: settingsChip
+                    x: right.positions.Settings
+                    visible: Prefs.shown("Settings")
+                    ink: Prefs.ink("Settings")
+                    Rectangle {
+                        visible: root.sharing
+                        width: 7; height: 7; radius: 4
+                        color: "#ff515b"
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        Accessible.name: "Screen recording or sharing"
+                    }
                     hint: "Settings"
                     actionable: false
                     onHoveredChanged: {
@@ -1258,17 +1308,21 @@ ShellRoot {
                         id: paletteWindow
                         property string page: "home"
                         function navigate(next) {
-                            if (page === "colors" && next !== page) Theme.colors = Theme.saved
+                            if (["colors","presets"].includes(page) && next !== page) Theme.colors = Theme.saved
                             page = next
                             settingsScroll.contentY = 0
                             if (next === "colors") colorEditor.loadColor()
                         }
                         screen: panel.screen
-                        visible: Theme.editor === paletteWindow
+                        readonly property bool showing: Theme.editor === paletteWindow
+                        property real fade: showing ? 1 : 0
+                        Behavior on fade { NumberAnimation { duration: 155; easing.type: Easing.OutCubic } }
+                        visible: showing || fade > 0
+                        contentItem.opacity: fade
                         HoverHandler { id: editorHover; parent: paletteWindow.contentItem; blocking: false }
                         Timer {
                             interval: 350
-                            running: paletteWindow.visible && !settingsChip.hovered && !editorHover.hovered
+                            running: !displays.seconds && Theme.editor === paletteWindow && !settingsChip.hovered && !editorHover.hovered
                             onTriggered: paletteWindow.dismiss()
                         }
                         anchors { top: true; right: true }
@@ -1289,14 +1343,14 @@ ShellRoot {
                             barWidth: panel.width
                             flare: 18
                         }
-                        // Keep the controls readable even when the preview has low contrast.
+                        // Only the color editor needs a fixed background during live previews.
                         Rectangle {
                             anchors.fill: parent
                             anchors.margins: 23
                             anchors.topMargin: 8
                             anchors.bottomMargin: 7
                             radius: 10
-                            color: "#232529"
+                            color: ["colors","presets","appearance","widgets","displays"].includes(paletteWindow.page) ? "#232529" : "transparent"
                             Flickable {
                                 id: settingsScroll
                                 anchors.fill: parent
@@ -1315,8 +1369,8 @@ ShellRoot {
                                     component MenuButton: Chip {
                                         actionable: true
                                         height: 32
-                                        color: hovered ? "#53565b" : "#383a40"
-                                        ink: "#ececee"
+                                        color: hovered ? "#35ffffff" : "#18ffffff"
+                                        ink: ["colors","presets","appearance","widgets","displays"].includes(paletteWindow.page) ? "#ececee" : Theme.foreground
                                     }
                                     MenuButton {
                                         visible: paletteWindow.page !== "home"
@@ -1329,7 +1383,8 @@ ShellRoot {
                                         visible: paletteWindow.page === "home"
                                         active: visible && paletteWindow.visible
                                     }
-                                    Row {
+                                    Grid {
+                                        columns: 3
                                         visible: paletteWindow.page === "home"
                                         width: parent.width
                                         spacing: 6
@@ -1349,6 +1404,29 @@ ShellRoot {
                                             text: "Wallpaper"
                                             onClicked: paletteWindow.navigate("wallpaper")
                                         }
+                                        MenuButton { width: (parent.width - 12) / 3; text: "Appearance"; onClicked: paletteWindow.navigate("appearance") }
+                                        MenuButton { width: (parent.width - 12) / 3; text: "Widgets"; onClicked: paletteWindow.navigate("widgets") }
+                                        MenuButton { width: (parent.width - 12) / 3; text: "Displays"; onClicked: paletteWindow.navigate("displays") }
+                                        MenuButton { width: (parent.width - 12) / 3; text: "Presets"; onClicked: paletteWindow.navigate("presets") }
+                                    }
+                                    Appearance {
+                                        width: parent.width
+                                        visible: paletteWindow.page === "appearance"
+                                    }
+                                    WidgetSettings {
+                                        width: parent.width
+                                        visible: paletteWindow.page === "widgets"
+                                    }
+                                    Displays {
+                                        width: parent.width
+                                        visible: paletteWindow.page === "displays"
+                                        id: displays
+                                        active: visible && Theme.editor === paletteWindow
+                                        onCloseSettings: paletteWindow.dismiss()
+                                    }
+                                    Presets {
+                                        width: parent.width
+                                        visible: paletteWindow.page === "presets"
                                     }
                                     WallpaperView {
                                         visible: paletteWindow.page === "wallpaper"
@@ -1375,8 +1453,10 @@ ShellRoot {
                 Chip {
                     actionable: true
                     id: clockChip
+                    x: right.positions.Clock
+                    visible: Prefs.shown("Clock")
                     horizontalPadding: 5
-                    ink: Theme.colors.clock
+                    ink: Prefs.ink("Clock", Theme.colors.clock)
                     property bool showDate: false
                     text: Qt.formatDateTime(clock.date, showDate ? "yyyy-MM-dd HH:mm:ss" : "dddd HH:mm:ss")
                     onClicked: showDate = !showDate
@@ -1390,7 +1470,11 @@ ShellRoot {
                         // Allow the pointer to cross between the two Wayland surfaces.
                         readonly property bool hovered: clockChip.hovered || calendarHover.hovered
                         property bool open: false
-                        visible: open && !launcher.visible
+                        readonly property bool showing: open && !launcher.visible
+                        property real fade: showing ? 1 : 0
+                        Behavior on fade { NumberAnimation { duration: 155; easing.type: Easing.OutCubic } }
+                        visible: showing || fade > 0
+                        contentItem.opacity: fade
                         onHoveredChanged: {
                             if (hovered && !Theme.editor) {
                                 closeDelay.stop()
@@ -1461,7 +1545,7 @@ ShellRoot {
                                 y: 14
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: Qt.formatDate(calendarPopup.shownMonth, "MMMM yyyy")
-                                color: Theme.colors.text
+                                color: Theme.foreground
                                 font.pixelSize: 18
                                 font.weight: Font.DemiBold
                             }
@@ -1522,7 +1606,7 @@ ShellRoot {
                                     Text {
                                         anchors.centerIn: parent
                                         text: model.day
-                                        color: today ? "#10252b" : model.month === days.month ? Theme.colors.text : "#8f9297"
+                                        color: today ? "#10252b" : model.month === days.month ? Theme.foreground : "#8f9297"
                                         font.pixelSize: 14
                                         font.bold: today
                                     }

@@ -50,12 +50,12 @@ Column {
         text: "Clipboard history"
         font.pixelSize: 17
         font.weight: Font.DemiBold
-        color: Theme.colors.text
+        color: Theme.foreground
     }
     Text {
         visible: !!view.message || !view.entries.length
         text: view.message || (history.running ? "Loading…" : "No recent items")
-        color: Theme.colors.muted
+        color: Theme.secondary
         font.pixelSize: 13
     }
     Repeater {
@@ -75,7 +75,7 @@ Column {
                 elide: Text.ElideRight
                 text: modelData.preview
                 font.pixelSize: 13
-                color: Theme.colors.text
+                color: Theme.foreground
             }
             MouseArea {
                 id: hit
@@ -105,7 +105,7 @@ Column {
                     anchors.centerIn: parent
                     text: "×"
                     font.pixelSize: 17
-                    color: removeHit.containsMouse ? "#ffacb7" : Theme.colors.muted
+                    color: removeHit.containsMouse ? "#ffacb7" : Theme.secondary
                 }
                 MouseArea {
                     id: removeHit
@@ -145,7 +145,7 @@ Column {
         actionable: true
         enabled: !history.running && !removeEntry.running && !restore.running && !wipe.running
         text: wipe.running ? "Clearing…" : confirmation.running ? "Click again to clear everything" : "Clear clipboard"
-        ink: confirmation.running || hovered ? "#ffacb7" : Theme.colors.text
+        ink: confirmation.running || hovered ? "#ffacb7" : Theme.foreground
         onClicked: {
             if (!confirmation.running) {
                 confirmation.restart()

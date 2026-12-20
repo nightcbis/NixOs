@@ -3,31 +3,29 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 
-PanelWindow {
+FadingPanel {
     id: prompt
     readonly property int timeoutSeconds: 15
     property int remaining: timeoutSeconds
-    visible: false
     color: "#66000000"
     anchors { top: true; bottom: true; left: true; right: true }
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
     function ask() {
         if (visible || suspend.running) return
         remaining = timeoutSeconds
-        visible = true
+        showing = true
         guard.restart()
         dismiss.restart()
         card.forceActiveFocus()
     }
     function cancel() {
-        visible = false
+        showing = false
         dismiss.stop()
     }
     function confirm() {
-        if (!visible || guard.running || suspend.running) return
+        if (!showing || guard.running || suspend.running) return
         cancel()
         suspend.running = true
     }
@@ -69,12 +67,12 @@ PanelWindow {
                 text: "Put this computer to sleep?"
                 font.pixelSize: 19
                 font.weight: Font.DemiBold
-                color: Theme.colors.text
+                color: Theme.readable(Theme.colors.text,Theme.colors.center)
             }
             Text {
                 text: "Auto-cancel in " + prompt.remaining + (prompt.remaining === 1 ? " second" : " seconds")
                 font.pixelSize: 13
-                color: Theme.colors.muted
+                color: Theme.readable(Theme.colors.muted,Theme.colors.center)
             }
             Row {
                 spacing: 10
@@ -83,7 +81,7 @@ PanelWindow {
                     text: "Stay awake"
                     actionable: true
                     color: Theme.colors.focus
-                    ink: Theme.colors.focusText
+                    ink: Theme.readable(Theme.colors.focusText,Theme.colors.focus)
                     border.width: hovered ? 1 : 0
                     border.color: "#80ececee"
                     onClicked: prompt.cancel()
@@ -95,7 +93,7 @@ PanelWindow {
                     enabled: !guard.running
                     opacity: enabled ? 1 : 0.5
                     color: hovered ? "#53565b" : Theme.colors.inactive
-                    ink: "#fafafa"
+                    ink: Theme.readable("#fafafa",Theme.colors.inactive)
                     border.width: hovered ? 1 : 0
                     border.color: "#80ececee"
                     onClicked: prompt.confirm()

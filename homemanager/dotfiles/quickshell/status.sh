@@ -16,17 +16,9 @@ if [[ $1 == gaming ]]; then
         for gpu in /sys/class/drm/card[0-9]*/device; do
             [[ -r $gpu/gpu_busy_percent ]] || continue
             stats="GPU $(<"$gpu/gpu_busy_percent")%"
-            for temp in "$gpu"/hwmon/*/temp1_input; do
-                stats+="  ·  $(($(<"$temp") / 1000))°C"
-            done
             if [[ -r $gpu/mem_info_vram_used && -r $gpu/mem_info_vram_total ]]; then
                 stats+="  ·  VRAM $(awk -v used="$(<"$gpu/mem_info_vram_used")" -v total="$(<"$gpu/mem_info_vram_total")" 'BEGIN {printf "%.1f / %.1f GiB", used/2^30, total/2^30}')"
             fi
-            break
-        done
-        for sensor in /sys/class/hwmon/*; do
-            [[ -r $sensor/temp1_input && $(<"$sensor/name") =~ ^(k10temp|coretemp)$ ]] || continue
-            stats+="  ·  CPU $(($(<"$sensor/temp1_input") / 1000))°C"
             break
         done
         games=$(busctl --user --auto-start=no call com.feralinteractive.GameMode /com/feralinteractive/GameMode com.feralinteractive.GameMode ListGames 2>/dev/null)
@@ -61,10 +53,16 @@ fi
 
 # Battery percentage, state, estimated minutes and watts for all monitors.
 while true; do
-    battery= state= minutes= watts=
+    battery= state= minutes= watts= design= full= cycles= unit= remaining=
     for bat in /sys/class/power_supply/BAT*; do
         [ -r "$bat/capacity" ] || continue
         battery=$(<"$bat/capacity")
+        [[ -r $bat/cycle_count ]] && cycles=$(<"$bat/cycle_count")
+        kind=charge unit=mAh
+        if [[ -r $bat/energy_full ]]; then kind=energy unit=Wh; fi
+        [[ -r $bat/$kind"_full_design" ]] && design=$(cat "$bat/$kind"_full_design)
+        [[ -r $bat/$kind"_full" ]] && full=$(cat "$bat/$kind"_full)
+        [[ -r $bat/$kind"_now" ]] && remaining=$(cat "$bat/$kind"_now)
         state=$(<"$bat/status")
         # Prefer firmware estimates. Otherwise pair microamp-hours with
         # microamps, or microwatt-hours with microwatts.
@@ -94,6 +92,8 @@ while true; do
             }' "$bat/uevent")
         break
     done
-    printf '%s\t%s\t%s\t%s\n' "$battery" "$state" "$minutes" "$watts"
+    recording=0
+    pgrep -x "wf-recorder|wl-screenrec|gpu-screen-reco" >/dev/null 2>&1 && recording=1
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$battery" "$state" "$minutes" "$watts" "$design" "$full" "$cycles" "$unit" "$remaining" "$recording"
     sleep 5
 done

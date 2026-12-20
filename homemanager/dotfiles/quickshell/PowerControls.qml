@@ -29,13 +29,13 @@ Column {
     component Option: Chip {
         actionable: true
         enabled: !request.running
-        color: hovered ? "#53565b" : "#383a40"
-        ink: "#ececee"
+        color: hovered ? "#35ffffff" : "#18ffffff"
+        ink: Theme.foreground
     }
     Text {
         text: power.pending ? power.pending + " now?" : power.error || "Power"
-        color: power.error ? "#ffacb7" : "#ececee"
-        font.pixelSize: 15
+        color: power.error ? Theme.colors.danger : Theme.foreground
+        font.pixelSize: 17
         font.weight: Font.DemiBold
     }
     Row {
@@ -57,7 +57,7 @@ Column {
         Option { width: (power.width - 6)/2; text: "Cancel"; onClicked: power.pending = "" }
         Option {
             width: (power.width - 6)/2
-            ink: "#ffacb7"
+            ink: Theme.colors.danger
             enabled: !guard.running && !request.running
             opacity: enabled ? 1 : 0.5
             text: "Confirm " + power.pending

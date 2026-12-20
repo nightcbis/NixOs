@@ -5,7 +5,8 @@ Rectangle {
     anchors.fill: parent
     property real gapStart: width
     property real gapWidth: 0
-    readonly property int curve: 10
+    readonly property int curve: Math.min(Prefs.data.radius,height/2)
+    opacity: Prefs.data.opacity / 100
     bottomLeftRadius: curve
     bottomRightRadius: curve
 

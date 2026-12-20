@@ -13,7 +13,7 @@ Column {
     spacing: 8
 
     component Label: Text {
-        color: Theme.colors.text
+        color: Theme.foreground
         font.family: "Roboto"
         font.pixelSize: 13
         textFormat: Text.PlainText
@@ -27,7 +27,7 @@ Column {
     Label {
         visible: !view.adapters.length
         text: "No Bluetooth adapter found"
-        color: Theme.colors.muted
+        color: Theme.secondary
     }
     Flickable {
         width: parent.width
@@ -67,7 +67,7 @@ Column {
                             actionable: true
                             enabled: [BluetoothAdapterState.Enabled, BluetoothAdapterState.Disabled].includes(group.radio.state)
                             text: enabled ? (group.radio.enabled ? "On" : "Off") : BluetoothAdapterState.toString(group.radio.state)
-                            ink: group.radio.enabled ? Theme.colors.accent : Theme.colors.muted
+                            ink: group.radio.enabled ? Theme.colors.accent : Theme.secondary
                             color: hovered ? "#35ffffff" : "#18ffffff"
                             onClicked: group.radio.enabled = !group.radio.enabled
                         }
@@ -75,7 +75,7 @@ Column {
                     Label {
                         visible: group.radio.enabled && !group.devices.length
                         text: "No paired devices"
-                        color: Theme.colors.muted
+                        color: Theme.secondary
                     }
                     Repeater {
                         model: group.radio.enabled ? group.devices : []
@@ -101,7 +101,7 @@ Column {
                                 }
                                 Label {
                                     width: parent.width
-                                    color: row.device.connected ? Theme.colors.accent : Theme.colors.muted
+                                    color: row.device.connected ? Theme.colors.accent : Theme.secondary
                                     font.pixelSize: 12
                                     text: (row.busy ? BluetoothDeviceState.toString(row.device.state)
                                         : row.device.connected ? "Connected" : "Paired")

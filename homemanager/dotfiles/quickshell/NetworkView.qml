@@ -24,7 +24,7 @@ Column {
     property string message: ""
     property var prev: []
     property var history: []
-    property var latest: history[history.length - 1] ?? [0,0]
+    property var latest: history[history.length - 1] ?? {down: 0, up: 0}
     function reset() {
         selected = null
         forgetting = false
@@ -42,9 +42,13 @@ Column {
     function sample(line) {
         const a = line.split("\t")
         const dt = a[0] - prev[0]
-        if (dt > 0) history = history.slice(-39).concat([[Math.max(0,(a[1]-prev[1])/dt), Math.max(0,(a[2]-prev[2])/dt)]])
+        if (dt > 0) {
+            const time = Number(a[0]) * 1000
+            const down = Math.max(0, (a[1] - prev[1]) / dt)
+            const up = Math.max(0, (a[2] - prev[2]) / dt)
+            history = history.filter(p => p.time > time - 60000).concat([{time, down, up}])
+        }
         prev = a
-        graph.requestPaint()
     }
     Variants {
         model: view.active && view.link ? [view.link] : []
@@ -56,7 +60,7 @@ Column {
         }
     }
     component Label: Text {
-        color: Theme.colors.text
+        color: Theme.foreground
         font.family: "Roboto"
         font.pixelSize: 13
         textFormat: Text.PlainText
@@ -93,39 +97,26 @@ Column {
         width: parent.width
         visible: !!view.link
         text: "Connected  ·  " + (view.prev[6] || "Checking VPN…")
-        color: view.prev[6] === "VPN active" ? Theme.colors.accent : Theme.colors.muted
+        color: view.prev[6] === "VPN active" ? Theme.colors.accent : Theme.secondary
     }
-    Canvas {
-        id: graph
+    HistoryGraph {
         visible: !!view.link
         width: parent.width
-        height: 48
-        onPaint: {
-            const c = getContext("2d")
-            c.clearRect(0,0,width,height)
-            c.fillStyle = "#26000000"
-            c.fillRect(0,0,width,height)
-            const data = view.history
-            const peak = data.reduce((p,s) => Math.max(p,s[0],s[1]),1000)
-            for (let j=0;j<2;j++) {
-                c.beginPath()
-                c.strokeStyle = j ? Theme.colors.warning : Theme.colors.accent
-                c.lineWidth = 2
-                for (let i=0;i<data.length;i++) {
-                    const x = width*(40-data.length+i)/39
-                    const y = height-2-data[i][j]/peak*(height-4)
-                    if (i) c.lineTo(x,y)
-                    else c.moveTo(x,y)
-                }
-                c.stroke()
-            }
+        samples: view.history
+        series: [{ key: "down", color: Theme.colors.accent },
+                 { key: "up", color: Theme.colors.warning }]
+        peak: {
+            const max = samples.reduce((p, s) => Math.max(p, s.down, s.up), 2000)
+            const step = Math.pow(10, Math.floor(Math.log10(max)))
+            return Math.ceil(max / step) * step
         }
+        formatTick: n => n % 1000 ? (n / 1000).toFixed(1) + " kB/s" : view.rate(n)
     }
     Row {
         visible: !!view.link
         width: parent.width
-        Label { width: parent.width/2; color: Theme.colors.accent; text: "↓  " + view.rate(view.latest[0]) }
-        Label { width: parent.width/2; horizontalAlignment: Text.AlignRight; color: Theme.colors.warning; text: "↑  " + view.rate(view.latest[1]) }
+        Label { width: parent.width/2; color: Theme.colors.accent; text: "↓  " + view.rate(view.latest.down) }
+        Label { width: parent.width/2; horizontalAlignment: Text.AlignRight; color: Theme.colors.warning; text: "↑  " + view.rate(view.latest.up) }
     }
     Chip {
         width: parent.width
@@ -179,7 +170,7 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - 132
                     text: modelData.name
-                    color: modelData.connected ? Theme.colors.accent : Theme.colors.text
+                    color: modelData.connected ? Theme.colors.accent : Theme.foreground
                 }
                 Label {
                     anchors.right: parent.right

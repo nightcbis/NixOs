@@ -28,14 +28,14 @@ Column {
     Rectangle { width: view.width; height: 1; color: "#24ffffff" }
     Text {
         text: "Storage & disk health"
-        color: Theme.colors.text
+        color: Theme.foreground
         font.pixelSize: 15
         font.weight: Font.DemiBold
     }
     Text {
         visible: !view.disks.length
         text: sample.running ? "Reading drives…" : "No drive information"
-        color: Theme.colors.muted
+        color: Theme.secondary
     }
     Repeater {
         model: view.disks
@@ -53,7 +53,7 @@ Column {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     font.pixelSize: 13
-                    color: Theme.colors.text
+                    color: Theme.foreground
                 }
                 Text {
                     id: health
@@ -62,7 +62,7 @@ Column {
                         + "SMART " + drive.modelData.status
                     font.pixelSize: 12
                     color: drive.modelData.status === "Warning" ? Theme.colors.danger
-                         : drive.modelData.status === "OK" ? Theme.colors.accent : Theme.colors.muted
+                         : drive.modelData.status === "OK" ? Theme.colors.accent : Theme.secondary
                 }
             }
             Repeater {
@@ -80,14 +80,14 @@ Column {
                             text: volume.modelData.mount === "/" ? "System" : volume.modelData.mount
                             textFormat: Text.PlainText
                             elide: Text.ElideMiddle
-                            color: Theme.colors.muted
+                            color: Theme.secondary
                             font.pixelSize: 12
                         }
                         Text {
                             id: space
                             anchors.right: parent.right
                             text: volume.modelData.free + " GiB free  ·  " + volume.modelData.used + "% used"
-                            color: Theme.colors.muted
+                            color: Theme.secondary
                             font.pixelSize: 12
                         }
                     }
