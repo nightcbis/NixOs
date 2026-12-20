@@ -21,7 +21,15 @@ BEGIN {
             if ($1 == "MemAvailable:") { available = $2; break }
         }
         close("/proc/meminfo")
-        printf "%s %2d%%\t%s\t%s\n", graph, avg, ram, available
+        # Reopen sysfs on every tick. Use the busiest readable GPU on multi-card hosts.
+        gpu = -1
+        for (i = 1; i < ARGC; i++) {
+            path = ARGV[i]
+            if ((getline busy < path) > 0 && busy ~ /^[0-9]+$/ && busy + 0 <= 100 && busy + 0 > gpu)
+                gpu = busy + 0
+            close(path)
+        }
+        printf "%s %2d%%\t%s\t%s\t%d\n", graph, avg, ram, available, gpu
         fflush()
         system("sleep 1")
     }

@@ -369,6 +369,8 @@ ShellRoot {
     property real ramTotal: -1
     property real ramAvailable: -1
     property bool gameModeActive: false
+    property var gpuHistory: []
+    property int gpuUsage: -1
 
     // Reading the count must not start an idle GameMode daemon.
     Process {
@@ -478,7 +480,8 @@ ShellRoot {
 
     Process {
         running: true
-        command: ["gawk", "-f", Quickshell.shellPath("cpu.awk")]
+        command: ["bash", "-c", 'shopt -s nullglob; exec gawk -f "$1" -- /sys/class/drm/card[0-9]*/device/gpu_busy_percent',
+                  "monitor", Quickshell.shellPath("cpu.awk")]
         stdout: SplitParser {
             onRead: data => {
                 const fields = data.split("\t")
@@ -489,6 +492,13 @@ ShellRoot {
                     root.cpuHistory = root.cpuHistory.filter(p => p.time > time - 60000 && p.time < time)
                         .concat([{time, usage: Math.max(0, Math.min(100, usage))}])
                 }
+                const gpu = Number(fields[3])
+                root.gpuUsage = Number.isFinite(gpu) && gpu >= 0 && gpu <= 100 ? gpu : -1
+                if (root.gpuUsage >= 0) {
+                    const now = Date.now()
+                    root.gpuHistory = root.gpuHistory.filter(p => p.time > now - 60000 && p.time < now)
+                        .concat([{time: now, usage: gpu}])
+                } else root.gpuHistory = []
                 root.cpu = fields[0]
                 root.ramTotal = Number(fields[1])
                 root.ramAvailable = Number(fields[2])
@@ -658,19 +668,29 @@ ShellRoot {
                                 width: parent.width
                                 spacing: 6
                                 Text {
-                                    text: "CPU usage  ·  " + root.cpu.split(" ").pop()
+                                    text: "CPU usage  ·  " + root.cpu.split(" ").pop() + "  ·  " + cpuPopup.temperature(cpuPopup.temps[0])
                                     color: Theme.foreground
                                     font.pixelSize: 16
                                     font.weight: Font.DemiBold
                                 }
-                                Text {
-                                    color: Theme.secondary
-                                    font.pixelSize: 13
-                                    text: "CPU  " + cpuPopup.temperature(cpuPopup.temps[0]) + "      GPU  " + cpuPopup.temperature(cpuPopup.temps[1])
-                                }
                                 HistoryGraph {
                                     width: parent.width
                                     samples: cpuPopup.visible ? root.cpuHistory : []
+                                    series: [{ key: "usage", color: Theme.colors.accent }]
+                                    peak: 100
+                                    formatTick: n => n + "%"
+                                }
+
+                                Text {
+                                    text: "GPU usage  ·  " + (root.gpuUsage >= 0 ? root.gpuUsage + "%" : "Unavailable") + "  ·  " + cpuPopup.temperature(cpuPopup.temps[1])
+                                    color: Theme.foreground
+                                    font.pixelSize: 16
+                                    font.weight: Font.DemiBold
+                                }
+                                HistoryGraph {
+                                    width: parent.width
+                                    visible: root.gpuUsage >= 0
+                                    samples: cpuPopup.visible ? root.gpuHistory : []
                                     series: [{ key: "usage", color: Theme.colors.accent }]
                                     peak: 100
                                     formatTick: n => n + "%"
@@ -1592,7 +1612,14 @@ ShellRoot {
                         anchors.top: parent.top
                         Accessible.name: "Screen recording or sharing"
                     }
-                    hint: "Settings"
+                    Rectangle {
+                        visible: ModelCatalog.count > 0
+                        color: ModelCatalog.transfer ? Theme.colors.warning : Theme.colors.accent
+                        width: 7; height: 7; radius: 4
+                        anchors.left: parent.left; anchors.top: parent.top
+                        Accessible.name: ModelCatalog.count + " AI models available"
+                    }
+                    hint: ModelCatalog.count ? "Settings · " + ModelCatalog.count + " AI models available" : "Settings"
                     actionable: false
                     onHoveredChanged: {
                         if (!hovered || launcher.visible || Theme.editor) return
@@ -1651,7 +1678,7 @@ ShellRoot {
                             anchors.topMargin: 8
                             anchors.bottomMargin: 7
                             radius: 10
-                            color: ["colors","presets","appearance","widgets","displays"].includes(paletteWindow.page) ? "#232529" : "transparent"
+                            color: ["colors","presets","appearance","widgets","displays","models"].includes(paletteWindow.page) ? "#232529" : "transparent"
                             Flickable {
                                 id: settingsScroll
                                 anchors.fill: parent
@@ -1671,7 +1698,7 @@ ShellRoot {
                                         actionable: true
                                         height: 32
                                         color: hovered ? "#35ffffff" : "#18ffffff"
-                                        ink: ["colors","presets","appearance","widgets","displays"].includes(paletteWindow.page) ? "#ececee" : Theme.foreground
+                                        ink: ["colors","presets","appearance","widgets","displays","models"].includes(paletteWindow.page) ? "#ececee" : Theme.foreground
                                     }
                                     Row {
                                         visible: paletteWindow.page !== "home"
@@ -1706,6 +1733,12 @@ ShellRoot {
                                         MenuButton { width: (parent.width - 12) / 3; text: "Widgets"; onClicked: paletteWindow.navigate("widgets") }
                                         MenuButton { width: (parent.width - 12) / 3; text: "Displays"; onClicked: paletteWindow.navigate("displays") }
                                         MenuButton { width: (parent.width - 12) / 3; horizontalPadding: 4; text: "Maintenance"; onClicked: paletteWindow.navigate("maintenance") }
+                                        MenuButton {
+                                            visible: ModelCatalog.rows.length > 0
+                                            width: parent.width
+                                            text: "AI models  ·  " + (ModelCatalog.transfer ? "Downloading…" : ModelCatalog.count + " available")
+                                            onClicked: paletteWindow.navigate("models")
+                                        }
                                     }
                                     Appearance {
                                         width: parent.width
@@ -1730,6 +1763,10 @@ ShellRoot {
                                         visible: paletteWindow.page === "wallpaper"
                                         width: parent.width
                                         active: visible && paletteWindow.visible
+                                    }
+                                    ModelView {
+                                        visible: paletteWindow.page === "models"
+                                        width: parent.width
                                     }
                                     Maintenance {
                                         visible: paletteWindow.page === "maintenance"
