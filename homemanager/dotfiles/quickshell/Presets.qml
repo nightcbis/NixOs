@@ -26,15 +26,65 @@ Column {
         Theme.colors = next
         message = "Previewing palette. Apply to save to theme.nix."
     }
+    function savePreset(key) {
+        if (file.running || !validName(key) || hasPreset(key)) return
+        file.key = key
+        file.palette = Object.assign({}, Theme.colors)
+        file.action = "save"
+        // Publish the completed file without overwriting an unrelated import.
+        file.command = ["bash", "-c", `
+            set -eu
+            mkdir -p -- "$1"
+            target="$1/$2.json"
+            tmp=$(mktemp "$1/.preset.XXXXXXXX")
+            trap 'rm -f -- "$tmp"' EXIT
+            printf '%s\\n' "$3" > "$tmp"
+            if ! ln -T -- "$tmp" "$target" 2>/dev/null; then
+                [[ -f $target && ! -L $target ]] || exit 1
+                cmp -s -- "$tmp" "$target" || exit 2
+            fi
+        `, "save", directory, key, JSON.stringify(file.palette, null, 2)]
+        file.running = true
+    }
+    function validName(key) {
+        return /^[a-zA-Z0-9][a-zA-Z0-9 _-]{0,39}$/.test(key)
+    }
+    function hasPreset(key) {
+        return Object.prototype.hasOwnProperty.call(Prefs.presets, key)
+    }
+    function removePreset(key) {
+        if (file.running || !validName(key) || !hasPreset(key)) return
+        file.key = key
+        file.action = "delete"
+        // Older presets may have no export. Keep unrelated same-name files.
+        file.command = ["bash", "-c", `
+            target="$1/$2.json"
+            [[ -e $target || -L $target ]] || exit 0
+            [[ -f $target && ! -L $target ]] || exit 2
+            printf '%s\\n' "$3" | cmp -s - "$target" || exit 2
+            rm -- "$target"
+        `, "delete", directory, key, JSON.stringify(Prefs.presets[key], null, 2)]
+        file.running = true
+    }
     Process {
         id: file
-        property bool reading
+        property string action
+        property string key
+        property var palette
         stdout: StdioCollector { id: output }
         onExited: code => {
-            if (code) { view.message = "Cannot read file or export already exists."; return }
-            if (reading) {
+            if (code !== 0) {
+                view.message = code === 2 && action !== "read"
+                    ? key + ".json differs. Rename it first or choose another name."
+                    : "Could not " + action + " the palette file."
+                return
+            }
+            if (action === "read") {
                 try { view.use(JSON.parse(output.text)) } catch(e) { view.message = "Invalid JSON palette." }
-            } else view.message = "Exported to the themes folder."
+            } else {
+                Prefs.preset(key, action === "save" ? palette : null)
+                view.message = action === "save" ? "Saved " + key + " and exported " + key + ".json." : "Deleted " + key + "."
+            }
         }
     }
     Text { text: "Theme presets"; color: "#ececee"; font.pixelSize: 17; font.weight: Font.DemiBold }
@@ -63,22 +113,11 @@ Column {
         maximumLength: 40
         validator: RegularExpressionValidator { regularExpression: /[a-zA-Z0-9][a-zA-Z0-9 _-]{0,39}/ }
     }
-    Row {
-        spacing: 6
-        SettingsButton {
-            width: (view.width-6)/2; text: "Save preset"
-            enabled: name.acceptableInput && !Object.prototype.hasOwnProperty.call(Prefs.presets,name.text)
-            onClicked: { Prefs.preset(name.text,Theme.colors); view.message="Saved " + name.text }
-        }
-        SettingsButton {
-            width: (view.width-6)/2; text: "Export JSON"
-            enabled: name.acceptableInput && !file.running
-            onClicked: {
-                file.reading = false
-                file.command = ["bash","-c","set -eC; mkdir -p \"$1\"; printf '%s\\n' \"$3\" > \"$1/$2.json\"","export",view.directory,name.text,JSON.stringify(Theme.colors,null,2)]
-                file.running = true
-            }
-        }
+    SettingsButton {
+        width: view.width
+        text: "Save preset"
+        enabled: name.acceptableInput && !file.running && !view.hasPreset(name.text)
+        onClicked: view.savePreset(name.text)
     }
     Repeater {
         model: Object.keys(Prefs.presets)
@@ -88,8 +127,9 @@ Column {
             SettingsButton { width: view.width - 92; text: modelData; onClicked: view.use(Prefs.presets[modelData]) }
             SettingsButton {
                 width: 86; text: guard.running ? "Confirm" : "Delete"
+                enabled: !file.running
                 Timer { id: guard; interval: 3000 }
-                onClicked: { if (guard.running) Prefs.preset(modelData,null); else guard.restart() }
+                onClicked: { if (guard.running) view.removePreset(modelData); else guard.restart() }
             }
         }
     }
@@ -115,9 +155,10 @@ Column {
             required property string fileName
             required property string filePath
             width: view.width
+            visible: !view.hasPreset(fileName.slice(0, -5))
             text: "Import  ·  " + fileName
             enabled: !file.running
-            onClicked: { file.reading=true; file.command=["head","-c","65536","--",filePath]; file.running=true }
+            onClicked: { file.action="read"; file.command=["head","-c","65536","--",filePath]; file.running=true }
         }
     }
     Text { width: parent.width; color: "#c5c6ca"; wrapMode: Text.Wrap; text: Theme.saveError || view.message; visible: !!text }

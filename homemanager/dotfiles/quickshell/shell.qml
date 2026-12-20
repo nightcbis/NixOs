@@ -298,6 +298,23 @@ ShellRoot {
         ? lastPlaying : Mpris.players.values.find(p => p.playbackState === MprisPlaybackState.Paused) ?? null)
 
     readonly property int iconWidth: 23
+    // Follow the popup across the gap between Wayland surfaces without taking input.
+    component PopupMark: Rectangle {
+        required property bool active
+        anchors.fill: parent
+        radius: 8
+        color: Theme.luminance(Theme.colors.edge) > 0.4 ? "#24000000" : "#24ffffff"
+        opacity: active ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 130 } }
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            width: Math.min(24, parent.width * 0.6)
+            height: 2
+            radius: 1
+            color: Theme.readable(Theme.colors.accent, Theme.colors.edge)
+        }
+    }
     component PanelIcon: Chip {
         width: root.iconWidth
         Accessible.name: hint
@@ -418,7 +435,11 @@ ShellRoot {
                             id: workspaceChip
                             onRename: renameDialog.edit(modelData)
 
+                            PopupMark {
+                                active: workspacePreview.visible || (renameDialog.showing && renameDialog.number === workspaceChip.modelData.id)
+                            }
                             WorkspacePreview {
+                                id: workspacePreview
                                 bar: panel
                                 chip: workspaceChip
                                 paletteColors: Theme.colors
@@ -429,6 +450,7 @@ ShellRoot {
                 }
                 Chip {
                     id: cpuChip
+                    PopupMark { active: cpuPopup.showing }
                     x: left.positions.CPU
                     visible: Prefs.shown("CPU")
                     text: "  " + root.cpu + (root.gameModeActive ? "   Gamemode active" : "")
@@ -667,6 +689,7 @@ ShellRoot {
 
             Chip {
                 anchors.centerIn: parent
+                PopupMark { active: launcher.showing && launcher.screen === panel.screen }
                 text: Hyprland.activeToplevel?.title || "Applications"
                 actionable: true
                 Accessible.role: Accessible.Button
@@ -706,6 +729,7 @@ ShellRoot {
                             required property var modelData
                             width: 31
                             height: 28
+                            PopupMark { active: contextMenu.visible }
                             IconImage { anchors.centerIn: parent; implicitSize: 18; source: tray.modelData.icon }
                             // Electron can publish a generic Chromium tray ID. Check the
                             // menu before associating such an icon with ChatGPT.
@@ -767,6 +791,7 @@ ShellRoot {
                 }
                 PanelIcon {
                     id: bluetoothChip
+                    PopupMark { active: bluetoothPopup.showing }
                     x: right.positions.Bluetooth
                     visible: Prefs.shown("Bluetooth")
                     ink: Prefs.ink("Bluetooth")
@@ -835,6 +860,7 @@ ShellRoot {
                 }
                 PanelIcon {
                     id: clipboardChip
+                    PopupMark { active: clipboardPopup.showing }
                     x: right.positions.Clipboard
                     visible: Prefs.shown("Clipboard")
                     ink: Prefs.ink("Clipboard")
@@ -906,6 +932,7 @@ ShellRoot {
                     hint: networkView.wired ? "ethernet" : networkView.current ? "wifi" : "disconnected"
                     text: hint.startsWith("wifi") ? "󰤢" : hint.startsWith("ethernet") ? "󰈀" : "󰤠"
                     id: networkChip
+                    PopupMark { active: networkPopup.showing }
                     x: right.positions.Network
                     visible: Prefs.shown("Network")
                     ink: Prefs.ink("Network")
@@ -984,6 +1011,7 @@ ShellRoot {
                 }
                 PanelIcon {
                     id: micChip
+                    PopupMark { active: micPopup.showing }
                     x: right.positions.Microphone
                     visible: Prefs.shown("Microphone") && root.microphones.length > 0
                     readonly property bool muted: root.microphones.every(n => n.audio.muted)
@@ -1046,6 +1074,7 @@ ShellRoot {
                 }
                 Chip {
                     id: volumeChip
+                    PopupMark { active: audioPopup.showing }
                     x: right.positions.Volume
                     visible: Prefs.shown("Volume")
                     ink: Prefs.ink("Volume")
@@ -1177,6 +1206,7 @@ ShellRoot {
                 }
                 Chip {
                     id: batteryChip
+                    PopupMark { active: batteryPopup.showing }
                     x: right.positions.Battery
                     horizontalPadding: 5
                     visible: Prefs.shown("Battery") && !!root.status[0]
@@ -1282,6 +1312,7 @@ ShellRoot {
                 PanelIcon {
                     text: "⚙"
                     id: settingsChip
+                    PopupMark { active: paletteWindow.showing }
                     x: right.positions.Settings
                     visible: Prefs.shown("Settings")
                     ink: Prefs.ink("Settings")
@@ -1308,7 +1339,8 @@ ShellRoot {
                         id: paletteWindow
                         property string page: "home"
                         function navigate(next) {
-                            if (["colors","presets"].includes(page) && next !== page) Theme.colors = Theme.saved
+                            if (["colors","presets"].includes(page) && !["colors","presets"].includes(next))
+                                Theme.colors = Theme.saved
                             page = next
                             settingsScroll.contentY = 0
                             if (next === "colors") colorEditor.loadColor()
@@ -1372,10 +1404,23 @@ ShellRoot {
                                         color: hovered ? "#35ffffff" : "#18ffffff"
                                         ink: ["colors","presets","appearance","widgets","displays"].includes(paletteWindow.page) ? "#ececee" : Theme.foreground
                                     }
-                                    MenuButton {
+                                    Row {
                                         visible: paletteWindow.page !== "home"
-                                        text: "‹  Back"
-                                        onClicked: paletteWindow.navigate("home")
+                                        width: parent.width
+                                        spacing: 8
+                                        MenuButton {
+                                            id: settingsBack
+                                            text: "‹  Back"
+                                            onClicked: paletteWindow.navigate(paletteWindow.page === "presets" ? "colors"
+                                                : paletteWindow.page === "colors" ? "appearance" : "home")
+                                        }
+                                        MenuButton {
+                                            id: settingsNext
+                                            visible: ["appearance", "colors"].includes(paletteWindow.page)
+                                            width: parent.width - settingsBack.width - parent.spacing
+                                            text: paletteWindow.page === "appearance" ? "Colors  ›" : "Presets  ›"
+                                            onClicked: paletteWindow.navigate(paletteWindow.page === "appearance" ? "colors" : "presets")
+                                        }
                                     }
                                     PowerControls {
                                         id: powerControls
@@ -1383,31 +1428,15 @@ ShellRoot {
                                         visible: paletteWindow.page === "home"
                                         active: visible && paletteWindow.visible
                                     }
-                                    Grid {
-                                        columns: 3
+                                    Flow {
                                         visible: paletteWindow.page === "home"
                                         width: parent.width
                                         spacing: 6
-                                        MenuButton {
-                                            width: (parent.width - 12) / 3
-                                            horizontalPadding: 4
-                                            text: "Maintenance"
-                                            onClicked: paletteWindow.navigate("maintenance")
-                                        }
-                                        MenuButton {
-                                            width: (parent.width - 12) / 3
-                                            text: "Colors"
-                                            onClicked: paletteWindow.navigate("colors")
-                                        }
-                                        MenuButton {
-                                            width: (parent.width - 12) / 3
-                                            text: "Wallpaper"
-                                            onClicked: paletteWindow.navigate("wallpaper")
-                                        }
-                                        MenuButton { width: (parent.width - 12) / 3; text: "Appearance"; onClicked: paletteWindow.navigate("appearance") }
+                                        MenuButton { width: (parent.width - 6) / 2; text: "Appearance"; onClicked: paletteWindow.navigate("appearance") }
+                                        MenuButton { width: (parent.width - 6) / 2; text: "Wallpaper"; onClicked: paletteWindow.navigate("wallpaper") }
                                         MenuButton { width: (parent.width - 12) / 3; text: "Widgets"; onClicked: paletteWindow.navigate("widgets") }
                                         MenuButton { width: (parent.width - 12) / 3; text: "Displays"; onClicked: paletteWindow.navigate("displays") }
-                                        MenuButton { width: (parent.width - 12) / 3; text: "Presets"; onClicked: paletteWindow.navigate("presets") }
+                                        MenuButton { width: (parent.width - 12) / 3; horizontalPadding: 4; text: "Maintenance"; onClicked: paletteWindow.navigate("maintenance") }
                                     }
                                     Appearance {
                                         width: parent.width
@@ -1453,6 +1482,7 @@ ShellRoot {
                 Chip {
                     actionable: true
                     id: clockChip
+                    PopupMark { active: calendarPopup.showing }
                     x: right.positions.Clock
                     visible: Prefs.shown("Clock")
                     horizontalPadding: 5
