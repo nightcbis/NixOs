@@ -13,6 +13,7 @@ import Quickshell.Widgets
 
 ShellRoot {
     id: root
+    readonly property int hoverCloseDelay: 300
     readonly property int barHeight: Prefs.data.height
     // Continue the taskbar gradient in screen coordinates across the join.
     component JoinedGradient: LinearGradient {
@@ -80,18 +81,69 @@ ShellRoot {
         color: "transparent"
         readonly property int barBottom: root.barHeight
 
-        // Keep the bar under the pointer so closing doesn't cause another hover entry.
+        // Keep the title and results on one input surface, including during reveal.
+        property real triggerWidth: 0
+        property bool inside: true
+        readonly property bool tracking: showing && triggerWidth > 0
         mask: Region {
             y: launcher.barBottom
             width: launcher.width
             height: Math.max(0, launcher.height - launcher.barBottom)
+            Region {
+                x: (launcher.width - launcher.triggerWidth) / 2
+                width: launcher.triggerWidth
+                height: launcher.barBottom
+            }
+        }
+        function track(x, y) {
+            const halfWidth = (y < barBottom ? triggerWidth : drawer.width) / 2
+            inside = y >= 0 && y < barBottom + drawer.fullHeight && Math.abs(x - width / 2) <= halfWidth
+        }
+        Item {
+            anchors.fill: parent
+            z: 10
+            HoverHandler {
+                enabled: launcher.tracking
+                blocking: false
+                onPointChanged: launcher.track(point.position.x, point.position.y)
+                onHoveredChanged: if (!hovered) launcher.inside = false
+            }
+        }
+        // A compositor warp can skip Wayland motion and leave events.
+        Process {
+            id: cursorCheck
+            command: ["hyprctl", "-j", "cursorpos"]
+            stdout: StdioCollector {
+                onStreamFinished: {
+                    if (!launcher.tracking || !text.trim()) return
+                    const monitor = Hyprland.monitorFor(launcher.screen)
+                    if (!monitor) return
+                    try {
+                        const pos = JSON.parse(text)
+                        launcher.track(pos.x - monitor.x, pos.y - monitor.y)
+                    } catch (e) { /* Keep the last hover event. */ }
+                }
+            }
+        }
+        Timer {
+            running: launcher.tracking
+            interval: 180
+            repeat: true
+            onTriggered: if (!cursorCheck.running) cursorCheck.running = true
+        }
+        Timer {
+            interval: root.hoverCloseDelay
+            running: launcher.tracking && !launcher.inside
+            onTriggered: launcher.showing = false
         }
 
-        function toggle(output) {
+        function toggle(output, source = null) {
             if (showing) {
                 showing = false
                 return
             }
+            triggerWidth = source?.width ?? 0
+            inside = true
             screen = output
             search.clear()
             results.currentIndex = 0
@@ -347,7 +399,29 @@ ShellRoot {
     property var lastPlaying: null
     onPlayingChanged: if (playing) lastPlaying = playing
     readonly property var player: playing ?? (lastPlaying?.playbackState === MprisPlaybackState.Paused
-        ? lastPlaying : Mpris.players.values.find(p => p.playbackState === MprisPlaybackState.Paused) ?? null)
+        ? lastPlaying : Mpris.players.values.find(p => p.playbackState === MprisPlaybackState.Paused) ?? Mpris.players.values.find(p => p === lastPlaying) ?? null)
+
+    // Share one output monitor and a short peak history across all bars.
+    PwNodePeakMonitor {
+        id: mediaMeter
+        node: root.sink
+        enabled: !!root.playing && !!root.sink && Prefs.shown("Media")
+        onEnabledChanged: if (!enabled) levels.reset()
+        onNodeChanged: levels.reset()
+    }
+    Timer {
+        id: levels
+        property var samples: [0, 0, 0, 0, 0, 0, 0]
+        function reset() { samples = [0, 0, 0, 0, 0, 0, 0] }
+        interval: 65
+        repeat: true
+        running: mediaMeter.enabled
+        onTriggered: {
+            const peak = root.sink?.audio?.muted ? 0 : mediaMeter.peak
+            const level = Math.min(1, Math.sqrt(Math.max(0, peak || 0)))
+            samples = samples.slice(1).concat([level])
+        }
+    }
 
     readonly property int iconWidth: 23
     // Follow the popup across the gap between Wayland surfaces without taking input.
@@ -450,6 +524,7 @@ ShellRoot {
             PanelSurface {
                 readonly property bool launching: launcher.visible && launcher.screen === panel.screen
                 gapStart: launching ? (width - outline.width) / 2
+                    : mediaPopup.showing ? mediaPopup.anchor.rect.x
                     : cpuPopup.visible ? cpuPopup.anchor.rect.x
                     : paletteWindow.visible ? width - paletteWindow.width - 12
                     : bluetoothPopup.visible ? bluetoothPopup.anchor.rect.x
@@ -459,7 +534,8 @@ ShellRoot {
                     : audioPopup.visible ? audioPopup.anchor.rect.x
                     : batteryPopup.visible ? batteryPopup.anchor.rect.x
                     : calendarPopup.visible ? calendarPopup.anchor.rect.x : width
-                gapWidth: launching ? outline.width : cpuPopup.visible ? cpuPopup.width
+                gapWidth: launching ? outline.width : mediaPopup.showing ? mediaPopup.width
+                    : cpuPopup.visible ? cpuPopup.width
                     : paletteWindow.visible ? paletteWindow.width
                     : bluetoothPopup.visible ? bluetoothPopup.width
                     : clipboardPopup.visible ? clipboardPopup.width
@@ -539,6 +615,7 @@ ShellRoot {
                         onHoveredChanged: {
                             if (hovered && !Theme.editor) {
                                 cpuDelay.stop()
+                                mediaPopup.open = false
                                 batteryPopup.open = false
                                 bluetoothPopup.open = false
                                 networkPopup.close()
@@ -548,7 +625,7 @@ ShellRoot {
                                 open = true
                             } else cpuDelay.restart()
                         }
-                        Timer { id: cpuDelay; interval: 300; onTriggered: cpuPopup.open = false }
+                        Timer { id: cpuDelay; interval: root.hoverCloseDelay; onTriggered: cpuPopup.open = false }
                         HoverHandler { id: cpuHover; parent: cpuPopup.contentItem; blocking: false }
                         onVisibleChanged: {
                             activity = []
@@ -707,42 +784,176 @@ ShellRoot {
                         }
                     }
                 }
-                Row {
+                PanelIcon {
                     id: media
                     x: left.positions.Media
                     visible: Prefs.shown("Media") && !!root.player
-                    spacing: 2
-                    PanelIcon {
-                        ink: Prefs.ink("Media")
-                        Accessible.name: "Previous"
-                        text: "󰒮"
-                        actionable: true
-                        enabled: !!root.player?.canGoPrevious
-                        onClicked: root.player?.previous()
+                    ink: Prefs.ink("Media")
+                    hint: root.player?.isPlaying ? "Pause" : "Play"
+                    readonly property string symbol: root.player?.isPlaying ? "󰏤" : "󰐊"
+                    width: root.iconWidth + wave.implicitWidth + 6
+                    Text {
+                        width: root.iconWidth
+                        anchors.verticalCenter: parent.verticalCenter
+                        horizontalAlignment: Text.AlignHCenter
+                        text: media.symbol
+                        color: media.ink
+                        font.family: "Roboto"
+                        font.pixelSize: 13
                     }
-                    PanelIcon {
-                        ink: Prefs.ink("Media")
-                        Accessible.name: root.player?.isPlaying ? "Pause" : "Play"
-                        text: root.player?.isPlaying ? "󰏤" : "󰐊"
-                        actionable: true
-                        enabled: !!root.player?.canTogglePlaying
-                        onClicked: root.player?.togglePlaying()
+                    Row {
+                        id: wave
+                        x: root.iconWidth
+                        height: 20
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 2
+                        Repeater {
+                            model: 7
+                            Rectangle {
+                                required property int index
+                                width: 3
+                                height: mediaMeter.enabled ? 3 + Math.round(16 * levels.samples[index]) : 3
+                                anchors.verticalCenter: parent.verticalCenter
+                                radius: 1.5
+                                color: media.ink
+                                opacity: 0.55 + index * 0.075
+                                Behavior on height { NumberAnimation { duration: 65; easing.type: Easing.OutQuad } }
+                            }
+                        }
                     }
-                    PanelIcon {
-                        ink: Prefs.ink("Media")
-                        Accessible.name: "Next"
-                        text: "󰒭"
-                        actionable: true
-                        enabled: !!root.player?.canGoNext
-                        onClicked: root.player?.next()
+                    actionable: !!root.player?.canTogglePlaying
+                    onClicked: if (actionable) root.player.togglePlaying()
+                    PopupMark { active: mediaPopup.showing }
+                    onHoveredChanged: if (hovered && !launcher.visible && !Theme.editor) mediaPopup.open = true
+
+                    PopupWindow {
+                        id: mediaPopup
+                        anchor.window: panel
+                        anchor.rect.x: Math.round(Math.max(12, Math.min(panel.width - width - 12, left.x + media.x + (media.width - width) / 2)))
+                        anchor.rect.y: panel.height - 1
+                        implicitWidth: 430
+                        implicitHeight: 180
+                        color: "transparent"
+                        property bool open: false
+                        readonly property bool showing: open && media.visible && !launcher.visible && !Theme.editor
+                        property real fade: showing ? 1 : 0
+                        Behavior on fade { NumberAnimation { duration: 155; easing.type: Easing.OutCubic } }
+                        visible: showing || fade > 0
+                        contentItem.opacity: fade
+                        contentItem.enabled: showing
+                        onOpenChanged: if (open) {
+                            cpuPopup.open = bluetoothPopup.open = clipboardPopup.open = false
+                            audioPopup.open = batteryPopup.open = calendarPopup.open = false
+                            networkPopup.close()
+                        }
+                        HoverHandler { id: mediaHover; parent: mediaPopup.contentItem; blocking: false }
+                        Timer {
+                            interval: root.hoverCloseDelay
+                            running: mediaPopup.open && !media.hovered && !mediaHover.hovered
+                            onTriggered: mediaPopup.open = false
+                        }
+                        DrawerShape {
+                            anchors.fill: parent
+                            flare: 24
+                            gradientStart: -mediaPopup.anchor.rect.x
+                            barWidth: panel.width
+                        }
+                        ClippingRectangle {
+                            id: cover
+                            x: 40; y: 16
+                            width: 96; height: 96; radius: 10
+                            color: "#24000000"
+                            Text {
+                                anchors.centerIn: parent
+                                text: "♫"
+                                font.pixelSize: 32
+                                color: Theme.secondary
+                                visible: artwork.status !== Image.Ready
+                            }
+                            Image {
+                                id: artwork
+                                anchors.fill: parent
+                                asynchronous: true
+                                sourceSize: Qt.size(240, 240)
+                                fillMode: Image.PreserveAspectCrop
+                                source: mediaPopup.visible ? (root.player?.trackArtUrl || "") : ""
+                            }
+                        }
+                        Column {
+                            x: cover.x + cover.width + 14
+                            width: mediaPopup.width - x - 40
+                            y: cover.y + (cover.height - implicitHeight) / 2
+                            spacing: 4
+                            Text {
+                                width: parent.width
+                                text: (root.player?.identity || "Media") + (root.player?.isPlaying ? "  ·  Playing" : root.player?.playbackState === MprisPlaybackState.Paused ? "  ·  Paused" : "  ·  Stopped")
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                color: Theme.secondary
+                                font.pixelSize: 12
+                            }
+                            Text {
+                                width: parent.width
+                                text: root.player?.trackTitle || "Unknown title"
+                                textFormat: Text.PlainText
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                                color: Theme.foreground
+                                font.pixelSize: 16
+                                font.weight: Font.DemiBold
+                            }
+                            Text {
+                                width: parent.width
+                                text: root.player?.trackArtist || root.player?.trackAlbum || ""
+                                visible: !!text
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                color: Theme.secondary
+                                font.pixelSize: 13
+                            }
+                        }
+                        Row {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: 124
+                            spacing: 10
+                            component Transport: PanelIcon {
+                                width: 54; height: 38
+                                radius: 12
+                                actionable: true
+                                color: hovered ? "#38ffffff" : "#16ffffff"
+                            }
+                            Transport {
+                                hint: "Previous"
+                                text: "󰒮"
+                                enabled: !!root.player?.canGoPrevious
+                                onClicked: root.player?.previous()
+                            }
+                            Transport {
+                                hint: media.hint
+                                text: media.symbol
+                                enabled: media.actionable
+                                color: hovered ? "#ffffff" : "#dedfe3"
+                                ink: "#202226"
+                                onClicked: root.player?.togglePlaying()
+                            }
+                            Transport {
+                                hint: "Next"
+                                text: "󰒭"
+                                enabled: !!root.player?.canGoNext
+                                onClicked: root.player?.next()
+                            }
+                        }
                     }
                 }
             }
 
             Chip {
+                id: titleChip
                 anchors.centerIn: parent
                 PopupMark { active: launcher.showing && launcher.screen === panel.screen }
-                text: Hyprland.activeToplevel?.title || "Applications"
+                text: Hyprland.focusedWorkspace?.toplevels.values.length
+                    ? (Hyprland.activeToplevel?.title || "Applications") : "-"
                 actionable: true
                 Accessible.role: Accessible.Button
                 Accessible.name: "Open application launcher"
@@ -753,7 +964,7 @@ ShellRoot {
                 Timer {
                     interval: 180
                     id: titleDelay
-                    onTriggered: if (!launcher.visible) launcher.toggle(panel.screen)
+                    onTriggered: if (!launcher.visible) launcher.toggle(panel.screen, titleChip)
                 }
                 width: Math.min(Math.max(44, implicitWidth), Math.max(0, panel.width - 2 * Math.max(left.x + left.width, right.width + right.anchors.rightMargin) - 22))
                 visible: width > 40 && Prefs.shown("Title")
@@ -868,6 +1079,7 @@ ShellRoot {
                         onVisibleChanged: {
                             if (visible) {
                                 clipboardPopup.open = false
+                                mediaPopup.open = false
                                 cpuPopup.open = false
                                 networkPopup.close()
                                 audioPopup.open = batteryPopup.open = calendarPopup.open = false
@@ -937,6 +1149,7 @@ ShellRoot {
                         onVisibleChanged: {
                             if (visible) {
                                 bluetoothPopup.open = false
+                                mediaPopup.open = false
                                 cpuPopup.open = false
                                 networkPopup.close()
                                 audioPopup.open = batteryPopup.open = calendarPopup.open = false
@@ -1012,6 +1225,7 @@ ShellRoot {
                         onHoveredChanged: {
                             if (hovered && !Theme.editor) {
                                 netDelay.stop()
+                                mediaPopup.open = false
                                 cpuPopup.open = false
                                 bluetoothPopup.open = false
                                 clipboardPopup.open = false
@@ -1021,7 +1235,7 @@ ShellRoot {
                                 open = true
                             } else netDelay.restart()
                         }
-                        Timer { id: netDelay; interval: 300; onTriggered: networkPopup.open = false }
+                        Timer { id: netDelay; interval: root.hoverCloseDelay; onTriggered: networkPopup.open = false }
                         HoverHandler { id: netHover; parent: networkPopup.contentItem; blocking: false }
                         onVisibleChanged: {
                             if (visible) netReveal.restart()
@@ -1091,7 +1305,7 @@ ShellRoot {
                         contentItem.opacity: fade
                         onVisibleChanged: if (visible) {
                             audioPopup.open = bluetoothPopup.open = clipboardPopup.open = false
-                            cpuPopup.open = batteryPopup.open = calendarPopup.open = false
+                            mediaPopup.open = cpuPopup.open = batteryPopup.open = calendarPopup.open = false
                             networkPopup.close()
                         }
                         DrawerShape {
@@ -1162,6 +1376,7 @@ ShellRoot {
                             if (hovered && !Theme.editor) {
                                 audioDelay.stop()
                                 bluetoothPopup.open = false
+                                mediaPopup.open = false
                                 cpuPopup.open = false
                                 networkPopup.close()
                                 clipboardPopup.open = false
@@ -1170,7 +1385,7 @@ ShellRoot {
                                 open = true
                             } else audioDelay.restart()
                         }
-                        Timer { id: audioDelay; interval: 300; onTriggered: audioPopup.open = false }
+                        Timer { id: audioDelay; interval: root.hoverCloseDelay; onTriggered: audioPopup.open = false }
                         HoverHandler { id: audioHover; parent: audioPopup.contentItem; blocking: false }
                         onVisibleChanged: if (visible) audioReveal.restart()
                         DrawerShape {
@@ -1284,6 +1499,7 @@ ShellRoot {
                             if (hovered && !Theme.editor) {
                                 batteryDelay.stop()
                                 bluetoothPopup.open = false
+                                mediaPopup.open = false
                                 cpuPopup.open = false
                                 networkPopup.close()
                                 clipboardPopup.open = false
@@ -1292,7 +1508,7 @@ ShellRoot {
                                 open = true
                             } else batteryDelay.restart()
                         }
-                        Timer { id: batteryDelay; interval: 300; onTriggered: batteryPopup.open = false }
+                        Timer { id: batteryDelay; interval: root.hoverCloseDelay; onTriggered: batteryPopup.open = false }
                         HoverHandler { id: batteryHover; parent: batteryPopup.contentItem; blocking: false }
                         onVisibleChanged: {
                             if (visible) batteryReveal.restart()
@@ -1383,6 +1599,7 @@ ShellRoot {
                         bluetoothPopup.open = clipboardPopup.open = false
                         audioPopup.open = batteryPopup.open = calendarPopup.open = false
                         networkPopup.close()
+                        mediaPopup.open = false
                         cpuPopup.open = false
                         paletteWindow.navigate("home")
                         Theme.editor = paletteWindow
@@ -1561,6 +1778,7 @@ ShellRoot {
                             if (hovered && !Theme.editor) {
                                 closeDelay.stop()
                                 bluetoothPopup.open = false
+                                mediaPopup.open = false
                                 cpuPopup.open = false
                                 networkPopup.close()
                                 clipboardPopup.open = false
@@ -1569,7 +1787,7 @@ ShellRoot {
                                 open = true
                             } else closeDelay.restart()
                         }
-                        Timer { id: closeDelay; interval: 300; onTriggered: calendarPopup.open = false }
+                        Timer { id: closeDelay; interval: root.hoverCloseDelay; onTriggered: calendarPopup.open = false }
                         property int monthOffset: 0
                         readonly property date shownMonth: new Date(clock.date.getFullYear(),
                             clock.date.getMonth() + monthOffset, 1, 12)
