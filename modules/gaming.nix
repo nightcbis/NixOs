@@ -11,6 +11,8 @@
 
   #Steam
   programs.steam.enable = true;
+  programs.gamemode.enable = true;
+  users.users.andy.extraGroups = [ "gamemode" ];
   
   environment.systemPackages = with pkgs; [
     oversteer #Steering wheel
@@ -19,7 +21,6 @@
     protonup-qt #Gaming
     wine #Gaming
     mangohud #Gaming
-    gamemode #Gaming
     protontricks #Gaming
     lact #GPU Overclocking
   ];

@@ -11,6 +11,7 @@ Singleton {
         text: "#ececee", muted: "#b9babc", clock: "#ffffff",
         focus: "#d6d6d6", focusText: "#202020", inactive: "#414347",
         accent: "#94e2d5", warning: "#f2c982", danger: "#ff8899",
+        gameMode: "#ff6060",
         borderStart: "#33ccff", borderEnd: "#00ff99", borderInactive: "#595959"
     })
     readonly property var labels: ({
@@ -18,6 +19,7 @@ Singleton {
         text: "Text", muted: "Secondary", clock: "Clock",
         focus: "Selected", focusText: "Selected text", inactive: "Workspace",
         accent: "Accent", warning: "Warning", danger: "Critical",
+        gameMode: "GameMode",
         borderStart: "Active start", borderEnd: "Active end", borderInactive: "Inactive"
     })
     property var editor: null

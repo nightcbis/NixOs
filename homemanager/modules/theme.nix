@@ -17,6 +17,7 @@
   accent = "#94e2d5";
   warning = "#f2c982";
   danger = "#ff8899";
+  gameMode = "#ff6060";
 
   # Hyprland window borders
   borderStart = "#dfe0e4";

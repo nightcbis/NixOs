@@ -256,6 +256,28 @@ ShellRoot {
     }
 
     property string cpu
+    property bool gameModeActive: false
+
+    // Reading the count must not start an idle GameMode daemon.
+    Process {
+        id: gameModeCheck
+        command: ["busctl", "--user", "--auto-start=no", "get-property",
+                  "com.feralinteractive.GameMode", "/com/feralinteractive/GameMode",
+                  "com.feralinteractive.GameMode", "ClientCount"]
+        stdout: StdioCollector { id: gameModeCount }
+        stderr: StdioCollector {}
+        onExited: code => {
+            root.gameModeActive = code === 0 && Number(gameModeCount.text.trim().split(" ")[1]) > 0
+        }
+    }
+    Timer {
+        interval: 2000
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: if (!gameModeCheck.running) gameModeCheck.running = true
+    }
+
     property var status: ["", "", "", ""]
     // Keep the same player available for Resume, even with multiple paused apps.
     readonly property var playing: Mpris.players.values.find(p => p.isPlaying) ?? null
@@ -361,7 +383,8 @@ ShellRoot {
                 }
                 Chip {
                     id: cpuChip
-                    text: "  " + root.cpu
+                    text: "  " + root.cpu + (root.gameModeActive ? "   Gamemode active" : "")
+                    ink: root.gameModeActive ? Theme.colors.gameMode : Theme.colors.text
                     actionable: false
                     PopupWindow {
                         id: cpuPopup
@@ -374,7 +397,7 @@ ShellRoot {
                         anchor.window: panel
                         anchor.rect.x: Math.round(Math.max(12, Math.min(panel.width - width - 12, left.x + cpuChip.x + (cpuChip.width - width) / 2)))
                         anchor.rect.y: panel.height - 1
-                        implicitWidth: 306
+                        implicitWidth: 416
                         implicitHeight: cpuContent.implicitHeight + 34
                         color: "transparent"
                         property bool open: false
@@ -417,7 +440,7 @@ ShellRoot {
                         }
                         Item {
                             x: 40; y: 16
-                            width: 226
+                            width: cpuPopup.width - 80
                             height: Math.max(0, cpuSurface.height - 28)
                             clip: true
                             Column {
@@ -458,6 +481,7 @@ ShellRoot {
                                         }
                                     }
                                 }
+                                StorageView { width: cpuContent.width; active: cpuPopup.visible }
                                 Chip {
                                     width: parent.width
                                     text: "Open Task Manager OG"

@@ -53,6 +53,11 @@ in
   # The home.packages option allows you to install Nix packages into your
   # environment.
   home.packages = with pkgs; [
+    (writeShellApplication {
+      name = "panel-storage";
+      runtimeInputs = [ python3 systemd util-linux ];
+      text = "exec python3 -I ${./dotfiles/quickshell/panel-storage.py}";
+    })
   ];
 
   # Home Manager is pretty good at managing dotfiles. The primary way to manage
