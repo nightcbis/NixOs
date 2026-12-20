@@ -34,6 +34,7 @@
     let 
     sharedModules  = [
       ./modules/boot.nix
+      ./modules/maintenance.nix
       ./modules/wm.nix
       ./modules/user.nix
       ./modules/fonts.nix

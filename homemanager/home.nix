@@ -30,6 +30,11 @@ in
   # release notes.
   home.stateVersion = "26.05"; # Please read the comment before changing.
 
+  # Keep host-specific browser and mail associations in the writable MIME file.
+  home.activation.thunarFolderDefault = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    run ${pkgs.xdg-utils}/bin/xdg-mime default thunar.desktop inode/directory
+  '';
+
   #Cursor
   home.file.".icons/default".source = "${pkgs.vanilla-dmz}/share/icons/Vanilla-DMZ";
 

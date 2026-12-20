@@ -10,8 +10,11 @@
       ./hardware-configuration.nix
     ];
 
-  #Power Button
-  services.logind.settings.Login.HandlePowerKey = "poweroff";
+  # Quickshell asks for confirmation via the Hyprland bindings on Nika.
+  services.logind.settings.Login = {
+    HandlePowerKey = "ignore";
+    HandleSuspendKey = "ignore";
+  };
 
   networking.hostName = "Nika"; # Define your hostname.
   networking.wireless.enable = true;  # Enables wireless support via wpa_supplicant.

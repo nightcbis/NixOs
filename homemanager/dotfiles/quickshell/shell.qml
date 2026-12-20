@@ -58,6 +58,12 @@ ShellRoot {
         }
     }
 
+    SleepPrompt { id: sleepPrompt }
+    IpcHandler {
+        target: "power"
+        function askSleep(): void { sleepPrompt.ask() }
+    }
+
     IpcHandler {
         target: "launcher"
         function toggle(): void {
@@ -256,6 +262,9 @@ ShellRoot {
     }
 
     property string cpu
+    property var cpuHistory: []
+    property real ramTotal: -1
+    property real ramAvailable: -1
     property bool gameModeActive: false
 
     // Reading the count must not start an idle GameMode daemon.
@@ -325,7 +334,21 @@ ShellRoot {
     Process {
         running: true
         command: ["gawk", "-f", Quickshell.shellPath("cpu.awk")]
-        stdout: SplitParser { onRead: data => root.cpu = data }
+        stdout: SplitParser {
+            onRead: data => {
+                const fields = data.split("\t")
+                // The first /proc/stat reading is an average since boot.
+                const usage = parseInt(fields[0].split(" ").pop(), 10)
+                if (root.cpu && isFinite(usage)) {
+                    const time = Date.now()
+                    root.cpuHistory = root.cpuHistory.filter(p => p.time > time - 60000 && p.time < time)
+                        .concat([{time, usage: Math.max(0, Math.min(100, usage))}])
+                }
+                root.cpu = fields[0]
+                root.ramTotal = Number(fields[1])
+                root.ramAvailable = Number(fields[2])
+            }
+        }
     }
     Process {
         running: true
@@ -462,6 +485,95 @@ ShellRoot {
                                     color: Theme.colors.text
                                     font.pixelSize: 16
                                     font.weight: Font.DemiBold
+                                }
+                                Canvas {
+                                    id: cpuChart
+                                    width: parent.width
+                                    height: 85
+                                    readonly property var samples: cpuPopup.visible ? root.cpuHistory : []
+                                    readonly property string accent: Theme.colors.accent
+                                    onSamplesChanged: if (cpuPopup.visible) requestPaint()
+                                    onAccentChanged: requestPaint()
+                                    onPaint: {
+                                        const ctx = getContext("2d")
+                                        ctx.clearRect(0, 0, width, height)
+                                        const right = width - 38
+                                        const bottom = height - 19
+                                        const y = value => bottom - value * (bottom - 7) / 100
+                                        ctx.font = "11px Roboto"
+                                        ctx.fillStyle = Theme.colors.muted
+                                        ctx.textAlign = "right"
+                                        for (const tick of [0, 50, 100]) {
+                                            ctx.fillText(tick + "%", width, y(tick) + 4)
+                                            ctx.beginPath()
+                                            ctx.moveTo(0, y(tick))
+                                            ctx.lineTo(right, y(tick))
+                                            ctx.lineWidth = 1
+                                            ctx.strokeStyle = "#35ffffff"
+                                            ctx.stroke()
+                                        }
+                                        ctx.fillText("Now", right, height - 2)
+                                        ctx.textAlign = "left"
+                                        ctx.fillText("60 s ago", 0, height - 2)
+                                        if (!samples.length) return
+                                        const last = samples[samples.length - 1]
+                                        const x = t => right - (last.time - t) * right / 60000
+                                        ctx.beginPath()
+                                        ctx.moveTo(x(samples[0].time), y(samples[0].usage))
+                                        for (const point of samples) ctx.lineTo(x(point.time), y(point.usage))
+                                        ctx.lineWidth = 2
+                                        ctx.lineJoin = "round"
+                                        ctx.strokeStyle = accent
+                                        ctx.stroke()
+                                        ctx.lineTo(right, bottom)
+                                        ctx.lineTo(x(samples[0].time), bottom)
+                                        ctx.closePath()
+                                        ctx.fillStyle = accent
+                                        ctx.globalAlpha = 0.15
+                                        ctx.fill()
+                                        ctx.globalAlpha = 1
+                                        ctx.beginPath()
+                                        ctx.arc(right, y(last.usage), 3, 0, Math.PI * 2)
+                                        ctx.fill()
+                                    }
+                                }
+                                Column {
+                                    id: memory
+                                    width: parent.width
+                                    spacing: 5
+                                    readonly property bool valid: root.ramTotal > 0 && root.ramAvailable >= 0 && root.ramAvailable <= root.ramTotal
+                                    readonly property real used: root.ramTotal - root.ramAvailable
+                                    readonly property real fraction: valid ? used / root.ramTotal : 0
+                                    Item {
+                                        width: parent.width
+                                        height: 18
+                                        Text {
+                                            text: "Memory"
+                                            color: Theme.colors.text
+                                            font.pixelSize: 13
+                                            font.weight: Font.Medium
+                                        }
+                                        Text {
+                                            anchors.right: parent.right
+                                            color: Theme.colors.text
+                                            font.pixelSize: 13
+                                            text: memory.valid ? (memory.used / 1048576).toFixed(1) + " / "
+                                                + (root.ramTotal / 1048576).toFixed(1) + " GiB  ·  "
+                                                + Math.round(memory.fraction * 100) + "%" : "Unavailable"
+                                        }
+                                    }
+                                    Rectangle {
+                                        width: parent.width
+                                        height: 5
+                                        radius: 3
+                                        color: "#40000000"
+                                        Rectangle {
+                                            width: parent.width * memory.fraction
+                                            height: parent.height
+                                            radius: 3
+                                            color: memory.fraction >= 0.9 ? Theme.colors.warning : Theme.colors.accent
+                                        }
+                                    }
                                 }
                                 Column {
                                     id: gameStats
@@ -1131,7 +1243,7 @@ ShellRoot {
                 PanelIcon {
                     text: "⚙"
                     id: settingsChip
-                    hint: "Power and colors"
+                    hint: "Settings"
                     actionable: false
                     onHoveredChanged: {
                         if (!hovered || launcher.visible || Theme.editor) return
@@ -1139,12 +1251,18 @@ ShellRoot {
                         audioPopup.open = batteryPopup.open = calendarPopup.open = false
                         networkPopup.close()
                         cpuPopup.open = false
-                        settingsScroll.contentY = 0
-                        colorEditor.loadColor()
+                        paletteWindow.navigate("home")
                         Theme.editor = paletteWindow
                     }
                     PanelWindow {
                         id: paletteWindow
+                        property string page: "home"
+                        function navigate(next) {
+                            if (page === "colors" && next !== page) Theme.colors = Theme.saved
+                            page = next
+                            settingsScroll.contentY = 0
+                            if (next === "colors") colorEditor.loadColor()
+                        }
                         screen: panel.screen
                         visible: Theme.editor === paletteWindow
                         HoverHandler { id: editorHover; parent: paletteWindow.contentItem; blocking: false }
@@ -1194,12 +1312,56 @@ ShellRoot {
                                     width: settingsScroll.width
                                     spacing: 12
                                     enabled: !Theme.saving
+                                    component MenuButton: Chip {
+                                        actionable: true
+                                        height: 32
+                                        color: hovered ? "#53565b" : "#383a40"
+                                        ink: "#ececee"
+                                    }
+                                    MenuButton {
+                                        visible: paletteWindow.page !== "home"
+                                        text: "‹  Back"
+                                        onClicked: paletteWindow.navigate("home")
+                                    }
                                     PowerControls {
                                         id: powerControls
                                         width: parent.width
-                                        active: paletteWindow.visible
+                                        visible: paletteWindow.page === "home"
+                                        active: visible && paletteWindow.visible
+                                    }
+                                    Row {
+                                        visible: paletteWindow.page === "home"
+                                        width: parent.width
+                                        spacing: 6
+                                        MenuButton {
+                                            width: (parent.width - 12) / 3
+                                            horizontalPadding: 4
+                                            text: "Maintenance"
+                                            onClicked: paletteWindow.navigate("maintenance")
+                                        }
+                                        MenuButton {
+                                            width: (parent.width - 12) / 3
+                                            text: "Colors"
+                                            onClicked: paletteWindow.navigate("colors")
+                                        }
+                                        MenuButton {
+                                            width: (parent.width - 12) / 3
+                                            text: "Wallpaper"
+                                            onClicked: paletteWindow.navigate("wallpaper")
+                                        }
+                                    }
+                                    WallpaperView {
+                                        visible: paletteWindow.page === "wallpaper"
+                                        width: parent.width
+                                        active: visible && paletteWindow.visible
+                                    }
+                                    Maintenance {
+                                        visible: paletteWindow.page === "maintenance"
+                                        width: parent.width
+                                        active: visible && paletteWindow.visible
                                     }
                                     ColorEditor {
+                                        visible: paletteWindow.page === "colors"
                                         id: colorEditor
                                         width: parent.width
                                         onFinished: paletteWindow.dismiss()

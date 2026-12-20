@@ -52,3 +52,8 @@ hl.device({
     name        = "epic-mouse-v1",
     sensitivity = -0.5,
 })
+
+-- Nika reports both power and sleep events. Neither key confirms the prompt.
+for _, key in ipairs({ "XF86PowerOff", "XF86Sleep", "XF86Suspend" }) do
+    hl.bind(key, hl.dsp.exec_cmd("qs ipc call power askSleep"))
+end

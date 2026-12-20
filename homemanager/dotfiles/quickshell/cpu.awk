@@ -14,7 +14,14 @@ BEGIN {
             else if ($1 ~ /^cpu[0-3]$/) graph = graph bars[1+int(usage*0.07)]
         }
         close("/proc/stat")
-        printf "%s %2d%%\n", graph, avg
+        # MemAvailable includes memory the kernel can reclaim without swapping.
+        ram = available = -1
+        while ((getline < "/proc/meminfo") > 0) {
+            if ($1 == "MemTotal:") ram = $2
+            if ($1 == "MemAvailable:") { available = $2; break }
+        }
+        close("/proc/meminfo")
+        printf "%s %2d%%\t%s\t%s\n", graph, avg, ram, available
         fflush()
         system("sleep 1")
     }

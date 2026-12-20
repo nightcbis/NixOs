@@ -14,7 +14,7 @@
     mynix-testbuild = "nixos-rebuild build --flake ~andy/Git/NixOs";
     mynix-update-full = "nix flake update --flake ~andy/Git/NixOs";
     mynix-update-nixpkgs = "nix flake update nixpkgs --flake ~andy/Git/NixOs";
-    mynix-garbage = "sudo nix-env --profile /nix/var/nix/profiles/system --delete-generations +5; sudo nix-collect-garbage -d; mynix-update";
+    mynix-garbage = "sudo systemctl start nix-gc.service";
     vim = "nvim";
     vi = "nvim";
     cat = "bat";
