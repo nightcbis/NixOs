@@ -8,7 +8,7 @@ Singleton {
     readonly property var leftDefaults: ["Workspaces","CPU","Media"]
     readonly property var rightDefaults: ["Tray","Bluetooth","Clipboard","Network","Microphone","Volume","Battery","Settings","Clock"]
     readonly property var defaults: ({
-        height:34, opacity:94, radius:10, icons:true, contrast:true,
+        height:34, opacity:94, radius:10, icons:false, contrast:true,
         center:["Title"], left:leftDefaults, right:rightDefaults, hidden:[], accents:{}, screens:[], names:{}
     })
     readonly property var outputs: {
