@@ -8,7 +8,8 @@ Column {
     signal closeRequested()
     readonly property var adapters: Bluetooth.adapters.values
     readonly property bool powered: adapters.some(a => a.enabled)
-    readonly property bool connected: adapters.some(a => a.devices.values.some(d => d.connected))
+    readonly property int connectedCount: adapters.reduce((count, a) => count + a.devices.values.filter(d => d.connected).length, 0)
+    readonly property bool connected: connectedCount > 0
     spacing: 8
 
     component Label: Text {
@@ -19,7 +20,7 @@ Column {
         elide: Text.ElideRight
     }
     Label {
-        text: "Bluetooth"
+        text: "Bluetooth" + (view.connected ? "  ·  " + view.connectedCount + " connected" : "")
         font.pixelSize: 17
         font.weight: Font.DemiBold
     }
@@ -105,7 +106,7 @@ Column {
                                     text: (row.busy ? BluetoothDeviceState.toString(row.device.state)
                                         : row.device.connected ? "Connected" : "Paired")
                                         + (row.device.connected && row.device.batteryAvailable
-                                            ? "  ·  " + Math.round(row.device.battery*100) + "% battery" : "")
+                                            ? "  ·  " + Math.round(row.device.battery*100) + "% battery" : row.device.connected ? "  ·  Battery unavailable" : "")
                                 }
                             }
                             Chip {

@@ -293,6 +293,14 @@ ShellRoot {
         Accessible.role: Accessible.Button
         opacity: enabled ? 1 : 0.4
     }
+    // Track capture links, excluding desktop audio monitors and playback.
+    readonly property var captureLinks: Pipewire.links.values.filter(l =>
+        l.source?.audio && !l.source.isSink && !l.source.isStream && l.target?.isStream)
+    readonly property var recordings: captureLinks.filter(l => l.state === PwLinkState.Active)
+    readonly property var microphones: [...new Set(recordings.map(l => l.source))]
+    readonly property var recorders: [...new Set(recordings.map(l => l.target))]
+    PwObjectTracker { objects: root.captureLinks }
+    PwObjectTracker { objects: root.microphones.concat(root.recorders) }
     readonly property var sink: Pipewire.defaultAudioSink
     PwObjectTracker { objects: root.sink ? [root.sink] : [] }
     readonly property var audioOutputs: Pipewire.nodes.values.filter(n => n.audio && n.isSink && !n.isStream && n.name !== "auto_null")
@@ -345,6 +353,7 @@ ShellRoot {
                     : bluetoothPopup.visible ? bluetoothPopup.anchor.rect.x
                     : clipboardPopup.visible ? clipboardPopup.anchor.rect.x
                     : networkPopup.visible ? width - networkPopup.width - 12
+                    : micPopup.visible ? micPopup.anchor.rect.x
                     : audioPopup.visible ? audioPopup.anchor.rect.x
                     : batteryPopup.visible ? batteryPopup.anchor.rect.x
                     : calendarPopup.visible ? calendarPopup.anchor.rect.x : width
@@ -352,7 +361,8 @@ ShellRoot {
                     : paletteWindow.visible ? paletteWindow.width
                     : bluetoothPopup.visible ? bluetoothPopup.width
                     : clipboardPopup.visible ? clipboardPopup.width
-                    : networkPopup.visible ? networkPopup.width : audioPopup.visible ? audioPopup.width
+                    : networkPopup.visible ? networkPopup.width : micPopup.visible ? micPopup.width
+                    : audioPopup.visible ? audioPopup.width
                     : batteryPopup.visible ? batteryPopup.width
                     : calendarPopup.visible ? calendarPopup.width : 0
             }
@@ -452,6 +462,38 @@ ShellRoot {
                                     color: Theme.colors.text
                                     font.pixelSize: 16
                                     font.weight: Font.DemiBold
+                                }
+                                Column {
+                                    id: gameStats
+                                    visible: root.gameModeActive
+                                    width: parent.width
+                                    spacing: 4
+                                    property var fields: []
+                                    Process {
+                                        running: cpuPopup.visible && root.gameModeActive
+                                        command: ["bash", Quickshell.shellPath("status.sh"), "gaming"]
+                                        stdout: SplitParser { onRead: line => gameStats.fields = line.split("\t") }
+                                        onExited: gameStats.fields = []
+                                    }
+                                    Text {
+                                        text: "GameMode" + (gameStats.fields[2] ? "  ·  " + gameStats.fields[2] : "")
+                                        color: Theme.colors.gameMode
+                                        font.weight: Font.DemiBold
+                                    }
+                                    Text {
+                                        width: parent.width
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: gameStats.fields[1] || (gameStats.fields.length ? "Client names unavailable" : "Checking registered clients…")
+                                        color: Theme.colors.text
+                                    }
+                                    Text {
+                                        width: parent.width
+                                        wrapMode: Text.Wrap
+                                        text: gameStats.fields[0] || ""
+                                        color: Theme.colors.muted
+                                        font.pixelSize: 12
+                                    }
                                 }
                                 Rectangle { width: parent.width; height: 1; color: "#24ffffff" }
                                 Text {
@@ -803,6 +845,63 @@ ShellRoot {
                                 onManageRequested: networkPopup.expanded = true
                                 onCloseRequested: networkPopup.close()
                                 Keys.onEscapePressed: networkPopup.close()
+                            }
+                        }
+                    }
+                }
+                PanelIcon {
+                    id: micChip
+                    visible: root.microphones.length > 0
+                    readonly property bool muted: root.microphones.every(n => n.audio.muted)
+                    text: muted ? "" : ""
+                    ink: muted ? Theme.colors.muted : "#ff6060"
+                    hint: muted ? "Unmute recording inputs" : "Mute recording inputs"
+                    actionable: true
+                    onClicked: {
+                        const mute = !muted
+                        for (const n of root.microphones) n.audio.muted = mute
+                    }
+                    PopupWindow {
+                        id: micPopup
+                        anchor.window: panel
+                        anchor.rect.x: panel.width - width - 12
+                        anchor.rect.y: panel.height - 1
+                        implicitWidth: 350
+                        implicitHeight: micInfo.implicitHeight + 32
+                        color: "transparent"
+                        mask: Region {}
+                        visible: micChip.visible && micChip.hovered && !launcher.visible && !Theme.editor
+                        onVisibleChanged: if (visible) {
+                            audioPopup.open = bluetoothPopup.open = clipboardPopup.open = false
+                            cpuPopup.open = batteryPopup.open = calendarPopup.open = false
+                            networkPopup.close()
+                        }
+                        DrawerShape {
+                            anchors.fill: parent
+                            flare: 24
+                            gradientStart: -micPopup.anchor.rect.x
+                            barWidth: panel.width
+                        }
+                        Column {
+                            id: micInfo
+                            x: 40; y: 16; width: 270
+                            spacing: 6
+                            Text {
+                                text: micChip.muted ? "Microphone muted" : "Microphone in use"
+                                color: micChip.ink
+                                font.pixelSize: 16
+                                font.weight: Font.DemiBold
+                            }
+                            Repeater {
+                                model: root.recorders
+                                Text {
+                                    required property var modelData
+                                    width: micInfo.width
+                                    textFormat: Text.PlainText
+                                    wrapMode: Text.Wrap
+                                    text: modelData.properties?.["application.name"] || modelData.description || modelData.name
+                                    color: Theme.colors.text
+                                }
                             }
                         }
                     }

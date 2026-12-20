@@ -1,5 +1,65 @@
-# Battery percentage, state, estimated minutes and watts for all monitors.
 export LC_ALL=C
+# The CPU drawer requests this stream only while GameMode is active.
+if [[ $1 == gaming ]]; then
+    shopt -s nullglob
+    steam_name() {
+        local library manifest
+        while IFS= read -r library; do
+            manifest=$library/steamapps/appmanifest_$1.acf
+            [[ -r $manifest ]] || continue
+            awk -F'"' '$2=="name" {print $4; exit}' "$manifest"
+            return
+        done < <(awk -F'"' '$2=="path" {print $4}' "$HOME/.steam/steam/steamapps/libraryfolders.vdf" 2>/dev/null)
+    }
+    while true; do
+        stats= clients= fps=
+        for gpu in /sys/class/drm/card[0-9]*/device; do
+            [[ -r $gpu/gpu_busy_percent ]] || continue
+            stats="GPU $(<"$gpu/gpu_busy_percent")%"
+            for temp in "$gpu"/hwmon/*/temp1_input; do
+                stats+="  ·  $(($(<"$temp") / 1000))°C"
+            done
+            if [[ -r $gpu/mem_info_vram_used && -r $gpu/mem_info_vram_total ]]; then
+                stats+="  ·  VRAM $(awk -v used="$(<"$gpu/mem_info_vram_used")" -v total="$(<"$gpu/mem_info_vram_total")" 'BEGIN {printf "%.1f / %.1f GiB", used/2^30, total/2^30}')"
+            fi
+            break
+        done
+        for sensor in /sys/class/hwmon/*; do
+            [[ -r $sensor/temp1_input && $(<"$sensor/name") =~ ^(k10temp|coretemp)$ ]] || continue
+            stats+="  ·  CPU $(($(<"$sensor/temp1_input") / 1000))°C"
+            break
+        done
+        games=$(busctl --user --auto-start=no call com.feralinteractive.GameMode /com/feralinteractive/GameMode com.feralinteractive.GameMode ListGames 2>/dev/null)
+        # Steam registers multiple launcher processes for one game.
+        declare -A seen=()
+        for word in $games; do
+            [[ $word =~ /Games/([0-9]+) ]] || continue
+            pid=${BASH_REMATCH[1]}
+            IFS= read -r name 2>/dev/null < "/proc/$pid/comm" || continue
+            if [[ -r /proc/$pid/cgroup && $(<"/proc/$pid/cgroup") =~ app-steam-app([0-9]+)- ]]; then
+                app=${BASH_REMATCH[1]}
+                [[ ${seen[$app]} ]] && continue
+                seen[$app]=1
+                name=$(steam_name "$app")
+                name=${name:-Steam app $app}
+            fi
+            clients+="${clients:+, }$name"
+        done
+        # MangoHud CSV logging is optional. Never display a stale session.
+        newest=
+        for log in "${MANGOHUD_OUTPUT_FOLDER:-$HOME/MangoHud}"/*.csv; do
+            [[ -f $log && $log -nt $newest ]] && newest=$log
+        done
+        if [[ -n $newest ]] && (( EPOCHSECONDS - $(stat -c %Y "$newest") <= 4 )) &&
+            head -n 5 "$newest" | grep -qi '^fps,'; then
+            fps=$(tail -n 1 "$newest" | awk -F, '$1 ~ /^[0-9]+([.][0-9]+)?$/ {printf "%.0f FPS", $1}')
+        fi
+        printf '%s\t%s\t%s\n' "$stats" "${clients//$'\t'/ }" "$fps"
+        sleep 2
+    done
+fi
+
+# Battery percentage, state, estimated minutes and watts for all monitors.
 while true; do
     battery= state= minutes= watts=
     for bat in /sys/class/power_supply/BAT*; do

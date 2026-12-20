@@ -89,6 +89,12 @@ Column {
         color: "#c5c6ca"
         font.pixelSize: 12
     }
+    Label {
+        width: parent.width
+        visible: !!view.link
+        text: "Connected  ·  " + (view.prev[6] || "Checking VPN…")
+        color: view.prev[6] === "VPN active" ? Theme.colors.accent : Theme.colors.muted
+    }
     Canvas {
         id: graph
         visible: !!view.link
