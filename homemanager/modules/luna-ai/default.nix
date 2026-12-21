@@ -1,7 +1,35 @@
-{ pkgs, ollama, hermes, ... }:
+{ lib, pkgs, ollama, hermes, ... }:
 
 let
   host = "127.0.0.1:11434";
+  contextLength = 32768;
+  models = (builtins.fromJSON (builtins.readFile ./luna.json)).provider.ollama.models;
+  python = pkgs.python3.withPackages (ps: [ ps.ruamel-yaml ]);
+  settings = pkgs.writeText "luna-hermes-settings.json" (builtins.toJSON {
+    initialModel = {
+      default = "qwen3-coder:30b";
+      provider = "custom";
+      base_url = "http://${host}/v1";
+    };
+    managed = {
+      model_overrides.custom = lib.mapAttrs (_: _: { context_window = contextLength; }) models;
+      compression = {
+        enabled = true;
+        threshold = 0.75;
+        threshold_tokens = builtins.div (contextLength * 3) 4;
+        progress_notices = true;
+      };
+      webapp = { enabled = true; host = "127.0.0.1"; port = 9120; };
+    };
+  });
+  hermesWeb = pkgs.writeShellApplication {
+    name = "hermes-web";
+    runtimeInputs = [ pkgs.systemd pkgs.curl pkgs.xdg-utils hermes ];
+    text = ''
+      ${startOllama}
+      exec hermes webapp --host 127.0.0.1 --port 9120
+    '';
+  };
   manager = pkgs.writeShellApplication {
     name = "luna-models";
     runtimeInputs = [ pkgs.systemd pkgs.python3 ];
@@ -38,7 +66,18 @@ let
   };
 in
 {
-  home.packages = [ ollama pkgs.opencode launcher hermesLocal ];
+  home.packages = [ ollama pkgs.opencode launcher hermesLocal hermesWeb ];
+
+  home.activation.hermesSettings = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    run ${python}/bin/python3 -I ${./hermes-settings.py} ${settings}
+  '';
+
+  xdg.desktopEntries.hermes-web = {
+    name = "Hermes Web";
+    exec = "${hermesWeb}/bin/hermes-web";
+    icon = "web-browser";
+    categories = [ "Development" ];
+  };
   home.file.".local/bin/nix-ai".source = "${launcher}/bin/nix-ai";
   xdg.configFile."luna-ai/luna.json".source = ./luna.json;
   xdg.configFile."luna-ai/instructions.md".source = ./instructions.md;
@@ -53,7 +92,7 @@ in
         "OLLAMA_HOST=${host}"
         "OLLAMA_VULKAN=1"
         "OLLAMA_NO_CLOUD=1"
-        "OLLAMA_CONTEXT_LENGTH=32768"
+        "OLLAMA_CONTEXT_LENGTH=${toString contextLength}"
         "OLLAMA_MAX_LOADED_MODELS=1"
         "OLLAMA_NUM_PARALLEL=1"
       ];
