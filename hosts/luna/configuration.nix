@@ -24,5 +24,7 @@
     prusa-slicer #Prusa Slicer
     lycheeslicer #SLA Slicer
     zmk-studio #Editor for keyboard
+
+    inputs.hermes.packages.${pkgs.stdenv.hostPlatform.system}.default #Hermes = AI app
   ];
 }

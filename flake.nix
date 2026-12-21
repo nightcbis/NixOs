@@ -30,6 +30,10 @@
       url = "github:nix-community/home-manager/release-26.05";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    hermes = {
+      url = "path:./modules/apps/hermes";
+    };
   };
 
   outputs = inputs@{ self, nixpkgs, ollamaPkgs, home-manager, zen-browser, tmog, chatgpt }:
