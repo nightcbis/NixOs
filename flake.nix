@@ -6,6 +6,7 @@
     nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05";
     # Qwen 4 needs Ollama >= 0.40.21. Keep the OS on 26.05.
     ollamaPkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    hermes.url = "github:NousResearch/hermes-agent";
 
 
     zen-browser = {
@@ -32,7 +33,7 @@
     };
   };
 
-  outputs = inputs@{ self, nixpkgs, ollamaPkgs, home-manager, zen-browser, tmog, chatgpt }:
+  outputs = inputs@{ self, nixpkgs, ollamaPkgs, home-manager, zen-browser, tmog, chatgpt, ... }:
     let 
     sharedModules  = [
       ./modules/boot.nix
