@@ -59,6 +59,7 @@
   	  home-manager.nixosModules.default {
   	    home-manager = {
               extraSpecialArgs.ollama = ollamaPkgs.legacyPackages.x86_64-linux.ollama-vulkan;
+              extraSpecialArgs.hermes = inputs.hermes.packages.x86_64-linux.default;
   	      users.andy = ./homemanager/luna.nix;
   	    };
           }
