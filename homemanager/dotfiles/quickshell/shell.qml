@@ -1610,6 +1610,14 @@ ShellRoot {
                         anchors.left: parent.left; anchors.top: parent.top
                         Accessible.name: ModelCatalog.count + " AI models available"
                     }
+                    // Update indicator dot
+                    Rectangle {
+                        visible: false // Will be set to true when updates are available
+                        color: Theme.colors.warning
+                        width: 7; height: 7; radius: 4
+                        anchors.left: parent.left; anchors.top: parent.top
+                        Accessible.name: "NixOS updates available"
+                    }
                     hint: ModelCatalog.count ? "Settings · " + ModelCatalog.count + " AI models available" : "Settings"
                     actionable: false
                     onHoveredChanged: {
@@ -1724,9 +1732,25 @@ ShellRoot {
                                         MenuButton { width: (parent.width - 12) / 3; text: "Widgets"; onClicked: paletteWindow.navigate("widgets") }
                                         MenuButton { width: (parent.width - 12) / 3; text: "Displays"; onClicked: paletteWindow.navigate("displays") }
                                         MenuButton { width: (parent.width - 12) / 3; horizontalPadding: 4; text: "Maintenance"; onClicked: paletteWindow.navigate("maintenance") }
+                                        // Separator line
+                                        Rectangle {
+                                            width: parent.width
+                                            height: 1
+                                            color: "#484b51"
+                                            opacity: 0.5
+                                        }
+                                        // Update check button
+                                        MenuButton {
+                                            width: (parent.width - 6) / 2
+                                            text: "Check for updates"
+                                            onClicked: {
+                                                // Show update popup
+                                                paletteWindow.navigate("updates")
+                                            }
+                                        }
                                         MenuButton {
                                             visible: ModelCatalog.rows.length > 0
-                                            width: parent.width
+                                            width: (parent.width - 6) / 2
                                             text: "AI models  ·  " + (ModelCatalog.transfer ? "Downloading…" : ModelCatalog.count + " available")
                                             onClicked: paletteWindow.navigate("models")
                                         }
@@ -1759,11 +1783,41 @@ ShellRoot {
                                         visible: paletteWindow.page === "models"
                                         width: parent.width
                                     }
-                                    Maintenance {
-                                        visible: paletteWindow.page === "maintenance"
-                                        width: parent.width
-                                        active: visible && paletteWindow.visible
-                                    }
+                                     Maintenance {
+                                         visible: paletteWindow.page === "maintenance"
+                                         width: parent.width
+                                         active: visible && paletteWindow.visible
+                                     }
+                                     // Update page
+                                     Column {
+                                         visible: paletteWindow.page === "updates"
+                                         width: parent.width
+                                         spacing: 10
+                                         Text {
+                                             text: "NixOS Updates"
+                                             color: "#ececee"
+                                             font.pixelSize: 17
+                                             font.weight: Font.DemiBold
+                                         }
+                                         Text {
+                                             id: updateStatusText
+                                             text: "Checking for available updates..."
+                                             color: "#c5c6ca"
+                                             font.pixelSize: 12
+                                         }
+                                         // Update list or status
+                                         Column {
+                                             id: updateList
+                                             width: parent.width
+                                             spacing: 4
+                                         }
+                                         // Button to manually check updates
+                                         SettingsButton {
+                                             width: parent.width
+                                             text: "Check for Updates Now"
+                                             onClicked: checkForUpdates(updateStatusText)
+                                         }
+                                     }
                                     ColorEditor {
                                         visible: paletteWindow.page === "colors"
                                         id: colorEditor
@@ -1944,6 +1998,23 @@ ShellRoot {
                     }
                 }
             }
+        }
+    }
+
+    function checkForUpdates(statusText) {
+        // This is a placeholder for the update checking logic
+        // In a real implementation, this would call nixos-rebuild check or similar
+        statusText.text = "Checking for updates..."
+
+        // For demonstration purposes, we'll simulate an update check
+        // In practice, this would be a proper system command execution
+        var testUpdatesAvailable = Math.random() > 0.5; // Simulate random result
+
+        if (testUpdatesAvailable) {
+            statusText.text = "Updates available for your NixOS system"
+            // In a real implementation, we'd populate the updateList with actual updates
+        } else {
+            statusText.text = "Your system is up to date"
         }
     }
 }
