@@ -3,7 +3,7 @@
 let
   host = "127.0.0.1:11434";
   contextLength = 32768;
-  models = (builtins.fromJSON (builtins.readFile ./luna.json)).provider.ollama.models;
+  models = builtins.fromJSON (builtins.readFile ./luna.json);
   python = pkgs.python3.withPackages (ps: [ ps.ruamel-yaml ]);
   settings = pkgs.writeText "luna-hermes-settings.json" (builtins.toJSON {
     initialModel = {
@@ -12,7 +12,7 @@ let
       base_url = "http://${host}/v1";
     };
     managed = {
-      model_overrides.custom = lib.mapAttrs (_: _: { context_window = contextLength; }) models;
+      model_overrides.custom = lib.genAttrs models (_: { context_window = contextLength; });
       compression = {
         enabled = true;
         threshold = 0.75;
@@ -29,11 +29,6 @@ let
       ${startOllama}
       exec hermes webapp --host 127.0.0.1 --port 9120
     '';
-  };
-  manager = pkgs.writeShellApplication {
-    name = "luna-models";
-    runtimeInputs = [ pkgs.systemd pkgs.python3 ];
-    text = ''exec python3 -I ${./models.py} "$@"'';
   };
   startOllama = ''
       export OLLAMA_HOST=${host}
@@ -53,20 +48,9 @@ let
         --model qwen3-coder:30b "$@"
     '';
   };
-  launcher = pkgs.writeShellApplication {
-    name = "nix-ai";
-    runtimeInputs = [ pkgs.systemd pkgs.curl ollama pkgs.opencode ];
-    text = ''
-      cd "$HOME/Git/NixOs"
-      ${startOllama}
-      export OPENCODE_CONFIG="$HOME/.config/luna-ai/luna.json"
-      export OPENCODE_DISABLE_MODELS_FETCH=true
-      exec opencode "$@"
-    '';
-  };
 in
 {
-  home.packages = [ ollama pkgs.opencode launcher hermesLocal hermesWeb ];
+  home.packages = [ ollama hermesLocal hermesWeb ];
 
   home.activation.hermesSettings = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     run ${python}/bin/python3 -I ${./hermes-settings.py} ${settings}
@@ -78,11 +62,6 @@ in
     icon = "web-browser";
     categories = [ "Development" ];
   };
-  home.file.".local/bin/nix-ai".source = "${launcher}/bin/nix-ai";
-  xdg.configFile."luna-ai/luna.json".source = ./luna.json;
-  xdg.configFile."luna-ai/instructions.md".source = ./instructions.md;
-
-  home.file.".local/bin/luna-models".source = "${manager}/bin/luna-models";
 
   systemd.user.services.luna-ai = {
     Unit.Description = "Local Ollama for Luna";
@@ -104,13 +83,6 @@ in
   xdg.desktopEntries.hermes-local = {
     name = "Hermes Local (Ollama)";
     exec = "${pkgs.kitty}/bin/kitty ${hermesLocal}/bin/hermes-local";
-    icon = "utilities-terminal";
-    categories = [ "Development" ];
-  };
-
-  xdg.desktopEntries.luna-ai = {
-    name = "Luna NixOS AI";
-    exec = "${pkgs.kitty}/bin/kitty ${launcher}/bin/nix-ai";
     icon = "utilities-terminal";
     categories = [ "Development" ];
   };

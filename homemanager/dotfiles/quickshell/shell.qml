@@ -394,6 +394,7 @@ ShellRoot {
 
     property var status: ["", "", "", ""]
     property var powerHistory: []
+    readonly property bool ollamaRunning: status[10] === "1"
     readonly property bool sharing: status[9] === "1" || Pipewire.links.values.some(l =>
         l.state === PwLinkState.Active && /screencast|xdg-desktop-portal|screen.?capture/i.test(l.source?.name || ""))
     // Keep the same player available for Resume, even with multiple paused apps.
@@ -994,7 +995,77 @@ ShellRoot {
                     id: trayGroup
                     spacing: 1
                     x: right.positions.Tray
-                    visible: Prefs.shown("Tray") && trayItems.count > 0
+                    visible: Prefs.shown("Tray") && (trayItems.count > 0 || root.ollamaRunning)
+                    Item {
+                        id: ollamaTray
+                        visible: root.ollamaRunning
+                        width: 31
+                        height: 28
+                        Accessible.name: "Ollama"
+                        PopupMark { active: ollamaMenu.visible }
+                        Shape {
+                            anchors.centerIn: parent
+                            width: 20; height: 22
+                            ShapePath {
+                                strokeColor: Theme.foreground
+                                strokeWidth: 1.5
+                                fillColor: "transparent"
+                                capStyle: ShapePath.RoundCap
+                                joinStyle: ShapePath.RoundJoin
+                                PathSvg { path: "M4 9 Q1 0 4 1 Q7 2 8 6 Q10 5 12 6 Q13 2 16 1 Q19 0 16 9 C22 20 12 21 10 21 C8 21 -2 20 4 9 Z M6 12 h0.6 M13.4 12 h0.6 M8 16 Q10 14 12 16 M10 15 v2" }
+                            }
+                        }
+                        MouseArea {
+                            id: ollamaMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: ollamaMenu.open = !ollamaMenu.open
+                        }
+                        PopupWindow {
+                            id: ollamaMenu
+                            property bool open: false
+                            anchor.window: panel
+                            anchor.rect.x: Math.round(Math.max(0, Math.min(panel.width - width,
+                                ollamaTray.mapToItem(panel.contentItem, 15, 0).x - width / 2)))
+                            anchor.rect.y: panel.height - 1
+                            implicitWidth: 208
+                            implicitHeight: 86
+                            color: "transparent"
+                            visible: open && ollamaTray.visible && !launcher.visible && !Theme.editor
+                            onVisibleChanged: if (!visible) open = false
+                            DrawerShape {
+                                anchors.fill: parent
+                                flare: 20
+                                gradientStart: -ollamaMenu.anchor.rect.x
+                                barWidth: panel.width
+                            }
+                            Column {
+                                x: 26; y: 12; width: parent.width - 52
+                                spacing: 6
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: "Ollama running"
+                                    color: Theme.foreground
+                                    font.pixelSize: 14
+                                    font.weight: Font.DemiBold
+                                }
+                                Chip {
+                                    width: parent.width
+                                    text: "Stop Ollama"
+                                    command: ["systemctl", "--user", "stop", "luna-ai.service"]
+                                    onClicked: ollamaMenu.open = false
+                                }
+                            }
+                            HoverHandler { id: ollamaHover; parent: ollamaMenu.contentItem; blocking: false }
+                            Timer {
+                                interval: root.hoverCloseDelay
+                                running: ollamaMenu.open && !ollamaMouse.containsMouse && !ollamaHover.hovered
+                                onTriggered: ollamaMenu.open = false
+                            }
+                        }
+                    }
                     Repeater {
                         id: trayItems
                         model: SystemTray.items
@@ -1052,7 +1123,7 @@ ShellRoot {
                         }
                     }
                     Item {
-                        visible: trayItems.count > 0
+                        visible: trayItems.count > 0 || root.ollamaRunning
                         width: 15
                         height: 28
                         Rectangle {
@@ -1603,22 +1674,7 @@ ShellRoot {
                         anchors.top: parent.top
                         Accessible.name: "Screen recording or sharing"
                     }
-                    Rectangle {
-                        visible: ModelCatalog.count > 0
-                        color: ModelCatalog.transfer ? Theme.colors.warning : Theme.colors.accent
-                        width: 7; height: 7; radius: 4
-                        anchors.left: parent.left; anchors.top: parent.top
-                        Accessible.name: ModelCatalog.count + " AI models available"
-                    }
-                    // Update indicator dot
-                    Rectangle {
-                        visible: false // Will be set to true when updates are available
-                        color: Theme.colors.warning
-                        width: 7; height: 7; radius: 4
-                        anchors.left: parent.left; anchors.top: parent.top
-                        Accessible.name: "NixOS updates available"
-                    }
-                    hint: ModelCatalog.count ? "Settings · " + ModelCatalog.count + " AI models available" : "Settings"
+                    hint: "Settings"
                     actionable: false
                     onHoveredChanged: {
                         if (!hovered || launcher.visible || Theme.editor) return
@@ -1723,6 +1779,13 @@ ShellRoot {
                                         visible: paletteWindow.page === "home"
                                         active: visible && paletteWindow.visible
                                     }
+                                    Text {
+                                        visible: paletteWindow.page === "home"
+                                        text: "Settings"
+                                        color: Theme.foreground
+                                        font.pixelSize: 17
+                                        font.weight: Font.DemiBold
+                                    }
                                     Flow {
                                         visible: paletteWindow.page === "home"
                                         width: parent.width
@@ -1732,28 +1795,6 @@ ShellRoot {
                                         MenuButton { width: (parent.width - 12) / 3; text: "Widgets"; onClicked: paletteWindow.navigate("widgets") }
                                         MenuButton { width: (parent.width - 12) / 3; text: "Displays"; onClicked: paletteWindow.navigate("displays") }
                                         MenuButton { width: (parent.width - 12) / 3; horizontalPadding: 4; text: "Maintenance"; onClicked: paletteWindow.navigate("maintenance") }
-                                        // Separator line
-                                        Rectangle {
-                                            width: parent.width
-                                            height: 1
-                                            color: "#484b51"
-                                            opacity: 0.5
-                                        }
-                                        // Update check button
-                                        MenuButton {
-                                            width: (parent.width - 6) / 2
-                                            text: "Check for updates"
-                                            onClicked: {
-                                                // Show update popup
-                                                paletteWindow.navigate("updates")
-                                            }
-                                        }
-                                        MenuButton {
-                                            visible: ModelCatalog.rows.length > 0
-                                            width: (parent.width - 6) / 2
-                                            text: "AI models  ·  " + (ModelCatalog.transfer ? "Downloading…" : ModelCatalog.count + " available")
-                                            onClicked: paletteWindow.navigate("models")
-                                        }
                                     }
                                     Appearance {
                                         width: parent.width
@@ -1779,45 +1820,11 @@ ShellRoot {
                                         width: parent.width
                                         active: visible && paletteWindow.visible
                                     }
-                                    ModelView {
-                                        visible: paletteWindow.page === "models"
+                                    Maintenance {
+                                        visible: paletteWindow.page === "maintenance"
                                         width: parent.width
+                                        active: visible && paletteWindow.visible
                                     }
-                                     Maintenance {
-                                         visible: paletteWindow.page === "maintenance"
-                                         width: parent.width
-                                         active: visible && paletteWindow.visible
-                                     }
-                                     // Update page
-                                     Column {
-                                         visible: paletteWindow.page === "updates"
-                                         width: parent.width
-                                         spacing: 10
-                                         Text {
-                                             text: "NixOS Updates"
-                                             color: "#ececee"
-                                             font.pixelSize: 17
-                                             font.weight: Font.DemiBold
-                                         }
-                                         Text {
-                                             id: updateStatusText
-                                             text: "Checking for available updates..."
-                                             color: "#c5c6ca"
-                                             font.pixelSize: 12
-                                         }
-                                         // Update list or status
-                                         Column {
-                                             id: updateList
-                                             width: parent.width
-                                             spacing: 4
-                                         }
-                                         // Button to manually check updates
-                                         SettingsButton {
-                                             width: parent.width
-                                             text: "Check for Updates Now"
-                                             onClicked: checkForUpdates(updateStatusText)
-                                         }
-                                     }
                                     ColorEditor {
                                         visible: paletteWindow.page === "colors"
                                         id: colorEditor
@@ -1998,23 +2005,6 @@ ShellRoot {
                     }
                 }
             }
-        }
-    }
-
-    function checkForUpdates(statusText) {
-        // This is a placeholder for the update checking logic
-        // In a real implementation, this would call nixos-rebuild check or similar
-        statusText.text = "Checking for updates..."
-
-        // For demonstration purposes, we'll simulate an update check
-        // In practice, this would be a proper system command execution
-        var testUpdatesAvailable = Math.random() > 0.5; // Simulate random result
-
-        if (testUpdatesAvailable) {
-            statusText.text = "Updates available for your NixOS system"
-            // In a real implementation, we'd populate the updateList with actual updates
-        } else {
-            statusText.text = "Your system is up to date"
         }
     }
 }

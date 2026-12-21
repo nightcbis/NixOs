@@ -1,94 +1,10 @@
-{
-  "$schema": "https://opencode.ai/config.json",
-  "enabled_providers": [
-    "ollama"
-  ],
-  "model": "ollama/qwen3.5:9b",
-  "small_model": "ollama/qwen3.5:9b",
-  "provider": {
-    "ollama": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "Luna",
-      "options": {
-        "baseURL": "http://127.0.0.1:11434/v1"
-      },
-      "models": {
-        "qwen3.5:9b": {
-          "name": "Qwen 3.5 9B",
-          "options": {
-            "reasoning_effort": "none"
-          },
-          "limit": {
-            "context": 32768,
-            "output": 8192
-          }
-        },
-        "gemma4:12b": {
-          "name": "Gemma 4 12B",
-          "limit": {
-            "context": 32768,
-            "output": 8192
-          }
-        },
-        "ministral-3:14b": {
-          "name": "Ministral 3 14B",
-          "limit": {
-            "context": 32768,
-            "output": 8192
-          }
-        },
-        "gpt-oss:20b": {
-          "name": "GPT-OSS 20B",
-          "limit": {
-            "context": 32768,
-            "output": 8192
-          }
-        },
-        "devstral-small-2:24b": {
-          "name": "Devstral Small 2 24B",
-          "limit": {
-            "context": 32768,
-            "output": 8192
-          }
-        },
-        "qwen3.6:27b": {
-          "name": "Qwen 3.6 27B",
-          "limit": {
-            "context": 32768,
-            "output": 8192
-          }
-        },
-        "qwen3-coder:30b": {
-          "name": "Qwen 3 Coder 30B",
-          "limit": {
-            "context": 32768,
-            "output": 8192
-          }
-        },
-        "qwen4:35b-a3b-q4_K_M": {
-          "name": "Qwen 4 35B-A3B",
-          "limit": {
-            "context": 32768,
-            "output": 8192
-          }
-        }
-      }
-    }
-  },
-  "share": "disabled",
-  "autoupdate": false,
-  "instructions": [
-    "/home/andy/.config/luna-ai/instructions.md"
-  ],
-  "permission": {
-    "edit": "allow",
-    "external_directory": "ask",
-    "bash": {
-      "*": "ask",
-      "git status*": "allow",
-      "git diff": "allow",
-      "nix build --no-link --no-write-lock-file .#nixosConfigurations.Luna.config.system.build.toplevel": "allow",
-      "sudo *": "deny"
-    }
-  }
-}
+[
+  "qwen3.5:9b",
+  "gemma4:12b",
+  "ministral-3:14b",
+  "gpt-oss:20b",
+  "devstral-small-2:24b",
+  "qwen3.6:27b",
+  "qwen3-coder:30b",
+  "qwen4:35b-a3b-q4_K_M"
+]
