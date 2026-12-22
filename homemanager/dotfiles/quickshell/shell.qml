@@ -394,7 +394,6 @@ ShellRoot {
 
     property var status: ["", "", "", ""]
     property var powerHistory: []
-    readonly property bool ollamaRunning: status[10] === "1"
     readonly property bool sharing: status[9] === "1" || Pipewire.links.values.some(l =>
         l.state === PwLinkState.Active && /screencast|xdg-desktop-portal|screen.?capture/i.test(l.source?.name || ""))
     // Keep the same player available for Resume, even with multiple paused apps.
@@ -995,77 +994,7 @@ ShellRoot {
                     id: trayGroup
                     spacing: 1
                     x: right.positions.Tray
-                    visible: Prefs.shown("Tray") && (trayItems.count > 0 || root.ollamaRunning)
-                    Item {
-                        id: ollamaTray
-                        visible: root.ollamaRunning
-                        width: 31
-                        height: 28
-                        Accessible.name: "Ollama"
-                        PopupMark { active: ollamaMenu.visible }
-                        Shape {
-                            anchors.centerIn: parent
-                            width: 20; height: 22
-                            ShapePath {
-                                strokeColor: Theme.foreground
-                                strokeWidth: 1.5
-                                fillColor: "transparent"
-                                capStyle: ShapePath.RoundCap
-                                joinStyle: ShapePath.RoundJoin
-                                PathSvg { path: "M4 9 Q1 0 4 1 Q7 2 8 6 Q10 5 12 6 Q13 2 16 1 Q19 0 16 9 C22 20 12 21 10 21 C8 21 -2 20 4 9 Z M6 12 h0.6 M13.4 12 h0.6 M8 16 Q10 14 12 16 M10 15 v2" }
-                            }
-                        }
-                        MouseArea {
-                            id: ollamaMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            onClicked: ollamaMenu.open = !ollamaMenu.open
-                        }
-                        PopupWindow {
-                            id: ollamaMenu
-                            property bool open: false
-                            anchor.window: panel
-                            anchor.rect.x: Math.round(Math.max(0, Math.min(panel.width - width,
-                                ollamaTray.mapToItem(panel.contentItem, 15, 0).x - width / 2)))
-                            anchor.rect.y: panel.height - 1
-                            implicitWidth: 208
-                            implicitHeight: 86
-                            color: "transparent"
-                            visible: open && ollamaTray.visible && !launcher.visible && !Theme.editor
-                            onVisibleChanged: if (!visible) open = false
-                            DrawerShape {
-                                anchors.fill: parent
-                                flare: 20
-                                gradientStart: -ollamaMenu.anchor.rect.x
-                                barWidth: panel.width
-                            }
-                            Column {
-                                x: 26; y: 12; width: parent.width - 52
-                                spacing: 6
-                                Text {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    text: "Ollama running"
-                                    color: Theme.foreground
-                                    font.pixelSize: 14
-                                    font.weight: Font.DemiBold
-                                }
-                                Chip {
-                                    width: parent.width
-                                    text: "Stop Ollama"
-                                    command: ["systemctl", "--user", "stop", "luna-ai.service"]
-                                    onClicked: ollamaMenu.open = false
-                                }
-                            }
-                            HoverHandler { id: ollamaHover; parent: ollamaMenu.contentItem; blocking: false }
-                            Timer {
-                                interval: root.hoverCloseDelay
-                                running: ollamaMenu.open && !ollamaMouse.containsMouse && !ollamaHover.hovered
-                                onTriggered: ollamaMenu.open = false
-                            }
-                        }
-                    }
+                    visible: Prefs.shown("Tray") && trayItems.count > 0
                     Repeater {
                         id: trayItems
                         model: SystemTray.items
@@ -1123,7 +1052,7 @@ ShellRoot {
                         }
                     }
                     Item {
-                        visible: trayItems.count > 0 || root.ollamaRunning
+                        visible: trayItems.count > 0
                         width: 15
                         height: 28
                         Rectangle {

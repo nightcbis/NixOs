@@ -94,10 +94,6 @@ while true; do
     done
     recording=0
     pgrep -x "wf-recorder|wl-screenrec|gpu-screen-reco" >/dev/null 2>&1 && recording=1
-    ollama=0
-    if [[ -e "$HOME/.config/systemd/user/luna-ai.service" ]] && systemctl --user is-active --quiet luna-ai.service 2>/dev/null; then
-        ollama=1
-    fi
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$battery" "$state" "$minutes" "$watts" "$design" "$full" "$cycles" "$unit" "$remaining" "$recording" "$ollama"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$battery" "$state" "$minutes" "$watts" "$design" "$full" "$cycles" "$unit" "$remaining" "$recording"
     sleep 5
 done

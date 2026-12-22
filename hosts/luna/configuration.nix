@@ -2,7 +2,7 @@
 # your system.  Help is available in the configuration.nix(5) man page
 # and in the NixOS manual (accessible by running ‘nixos-help’).
 
-{ config, pkgs, inputs, ... }:
+{ config, pkgs, ... }:
 
 {
   imports =
@@ -26,6 +26,5 @@
     prusa-slicer #Prusa Slicer
     lycheeslicer #SLA Slicer
     zmk-studio #Editor for keyboard
-    inputs.hermes.packages.${pkgs.stdenv.hostPlatform.system}.default
   ];
 }
