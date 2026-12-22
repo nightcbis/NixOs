@@ -2,6 +2,8 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import qs.components
+import qs.services
 
 FadingPanel {
     id: prompt
@@ -92,8 +94,8 @@ FadingPanel {
                     actionable: true
                     enabled: !guard.running
                     opacity: enabled ? 1 : 0.5
-                    color: hovered ? "#53565b" : Theme.colors.inactive
-                    ink: Theme.readable("#fafafa",Theme.colors.inactive)
+                    color: hovered ? Theme.hover : Theme.colors.inactive
+                    ink: Theme.readable(Theme.colors.text, color.toString())
                     border.width: hovered ? 1 : 0
                     border.color: "#80ececee"
                     onClicked: prompt.confirm()

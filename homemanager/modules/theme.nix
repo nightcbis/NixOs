@@ -1,4 +1,4 @@
-# Shared by Quickshell, Hyprland and Dunst. Keep one RGB assignment per line.
+# Shared by Quickshell, Hyprland, Dunst and Thunar. Keep one RGB assignment per line.
 {
   # Bar and text
   edge = "#505258";

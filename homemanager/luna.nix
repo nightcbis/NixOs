@@ -23,7 +23,7 @@
   systemd.user.services.quickshell-fd-monitor = {
     Unit.Description = "Record Quickshell descriptor usage and report exits";
     Service = {
-      ExecStart = "${pkgs.python3}/bin/python3 -I ${./dotfiles/quickshell/fd-monitor.py} ${pkgs.libnotify}/bin/notify-send";
+      ExecStart = "${pkgs.python3}/bin/python3 -I ${./dotfiles/quickshell/scripts/fd-monitor.py} ${pkgs.libnotify}/bin/notify-send";
       UMask = "0077";
     };
     Install.WantedBy = [ "default.target" ];

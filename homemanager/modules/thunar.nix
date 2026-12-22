@@ -20,6 +20,6 @@
 
   home.activation.thunarPalette = lib.hm.dag.entryBetween
     [ "xfconfSettings" ] [ "linkGeneration" ] ''
-      PATH="${pkgs.gawk}/bin:$PATH" run ${pkgs.bash}/bin/bash ${../dotfiles/quickshell/palette.sh} thunar
+      PATH="${pkgs.gawk}/bin:$PATH" run ${pkgs.bash}/bin/bash ${../dotfiles/quickshell/scripts/palette.sh} thunar
     '';
 }

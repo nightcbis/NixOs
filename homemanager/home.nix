@@ -61,7 +61,7 @@ in
     (writeShellApplication {
       name = "panel-storage";
       runtimeInputs = [ python3 systemd util-linux ];
-      text = "exec python3 -I ${./dotfiles/quickshell/panel-storage.py}";
+      text = "exec python3 -I ${./dotfiles/quickshell/scripts/panel-storage.py}";
     })
   ];
 

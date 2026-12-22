@@ -1,4 +1,4 @@
-{ ... }:
+{ config, lib, pkgs, ... }:
 
 let
   theme = import ./theme.nix;
@@ -11,6 +11,15 @@ let
     timeout = 5;
   };
 in {
+  # Refresh an existing live override after declarative theme changes.
+  home.activation.quickshellDunst = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    if [[ -f "${config.xdg.configHome}/dunst/dunstrc.d/90-quickshell.conf" ]]; then
+      PATH="${lib.makeBinPath [ pkgs.gawk pkgs.dunst pkgs.systemd pkgs.bash ]}:$PATH" \
+        run ${pkgs.bash}/bin/bash ${../dotfiles/quickshell/scripts/palette.sh} dunst \
+        || echo "Could not refresh Quickshell notification colors" >&2
+    fi
+  '';
+
   services.dunst = {
     enable = true;
     settings = {
