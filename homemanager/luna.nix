@@ -3,7 +3,7 @@
 }:
 
 {
-  imports = [ ./home.nix ./modules/luna-ai ];
+  imports = [ ./home.nix ./modules/luna-ai ./modules/thunar.nix ];
 
   programs.neovide.enable = true;
 

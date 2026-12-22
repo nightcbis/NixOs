@@ -1,0 +1,112 @@
+/* This file is loaded by GTK 3. Keep every rule scoped to Thunar. */
+.thunar {
+  background: @qs_center;
+  color: @qs_text;
+}
+
+.thunar * {
+  font-family: "Roboto";
+  font-size: 10.5pt;
+}
+
+.thunar menubar,
+.thunar toolbar {
+  background: linear-gradient(to right, @qs_edge, @qs_middle 28%, @qs_center 50%, @qs_middle 72%, @qs_edge);
+  color: @qs_text;
+  border: 0;
+  box-shadow: none;
+  padding: 3px 6px;
+}
+
+.thunar menubar > menuitem {
+  padding: 5px 8px;
+  border-radius: 6px;
+}
+
+.thunar toolbar button {
+  color: @qs_text;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  border-radius: 7px;
+  padding: 5px;
+}
+
+.thunar toolbar button:disabled { color: mix(@qs_edge, @qs_text, 0.42); }
+.thunar toolbar button:hover,
+.thunar menubar > menuitem:hover { background: mix(@qs_edge, @qs_text, 0.12); }
+
+.thunar entry {
+  color: @qs_text;
+  background: @qs_center;
+  border: 1px solid @qs_edge;
+  border-radius: 8px;
+  box-shadow: none;
+  padding: 4px 10px;
+}
+
+.thunar entry:focus { border-color: @qs_accent; }
+.thunar .view,
+.thunar .standard-view,
+.thunar scrolledwindow,
+.thunar notebook,
+.thunar viewport,
+.thunar menu {
+  background-color: @qs_center;
+  color: @qs_text;
+  border: none;
+}
+
+.thunar .sidebar,
+.thunar .sidebar .view,
+.thunar .sidebar treeview {
+  background: @qs_middle;
+  color: @qs_text;
+}
+
+.thunar .sidebar treeview { -GtkTreeView-vertical-separator: 9; }
+.thunar .standard-view treeview { -GtkTreeView-vertical-separator: 4; }
+.thunar .view:hover:not(:selected) { background-color: @qs_inactive; }
+
+.thunar toolbar button:checked,
+.thunar .path-bar button:checked,
+.thunar .view:selected,
+.thunar .view:selected:focus,
+.thunar .view:selected:backdrop,
+.thunar .sidebar .view:selected,
+.thunar .standard-view .view:selected,
+.thunar menu menuitem:hover,
+.thunar entry selection {
+  background: @qs_focus;
+  color: @qs_focusText;
+}
+
+.thunar toolbar button:checked label { color: @qs_focusText; }
+.thunar treeview.view:selected { border-radius: 0; }
+.thunar iconview.view:selected { border-radius: 6px; }
+
+.thunar treeview header button,
+.thunar treeview header button:backdrop {
+  background: mix(@qs_middle, @qs_center, 0.25);
+  border: 0;
+  border-bottom: 1px solid @qs_inactive;
+  color: @qs_muted;
+  box-shadow: none;
+  padding: 6px 9px;
+  font-weight: 500;
+}
+
+.thunar paned > separator { background: @qs_inactive; min-width: 1px; }
+.thunar scrollbar { background: transparent; }
+.thunar scrollbar slider {
+  background: mix(@qs_edge, @qs_text, 0.16);
+  border-radius: 8px;
+}
+
+.thunar statusbar {
+  color: @qs_muted;
+  background: @qs_center;
+  margin: 0;
+  padding: 4px 8px;
+  border: 0;
+}
