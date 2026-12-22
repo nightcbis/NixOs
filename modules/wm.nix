@@ -57,7 +57,6 @@
     htop
     networkmanagerapplet
     hyprpaper #Wallpaper
-    hyprlauncher #Launcher
     hyprshot #Screenshot
     nwg-clipman #Clipboard manager
     cliphist #Clipboard manager

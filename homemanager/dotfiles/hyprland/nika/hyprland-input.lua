@@ -53,6 +53,12 @@ hl.device({
     sensitivity = -0.5,
 })
 
+-- Display and keyboard backlight controls (brightnessctl).
+hl.bind("XF86MonBrightnessUp",  hl.dsp.exec_cmd("brightnessctl -e4 -n2 set 5%+"),                  { locked = true, repeating = true })
+hl.bind("XF86MonBrightnessDown",hl.dsp.exec_cmd("brightnessctl -e4 -n2 set 5%-"),                  { locked = true, repeating = true })
+hl.bind("XF86KbdBrightnessUp", hl.dsp.exec_cmd("brightnessctl -d smc::kbd_backlight s 5%+"), { locked = true, repeating = true})
+hl.bind("XF86KbdBrightnessDown", hl.dsp.exec_cmd("brightnessctl -d smc::kbd_backlight s 5%-"), { locked = true, repeating = true})
+
 -- Nika reports both power and sleep events. Neither key confirms the prompt.
 for _, key in ipairs({ "XF86PowerOff", "XF86Sleep", "XF86Suspend" }) do
     hl.bind(key, hl.dsp.exec_cmd("qs ipc call power askSleep"))

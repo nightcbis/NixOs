@@ -3,18 +3,50 @@
 let
   keep = 5;
   state = "/var/lib/nix-maintenance";
+  profiles = "${config.home-manager.users.andy.xdg.stateHome}/nix/profiles";
 in {
   nix.gc = {
     automatic = true;
     dates = "Sun 03:00";
     persistent = true;
-    # Prune only the system profile below. Never pass -d to the collector.
+    # Prune the three named profiles separately. Do not delete all old generations.
     options = "";
   };
   nix.settings.auto-optimise-store = true;
   boot.loader.systemd-boot.configurationLimit = keep;
 
+  # NixOS deduplicates the root, /home and /nix subvolumes by device.
+  services.btrfs.autoScrub = {
+    enable = true;
+    interval = "monthly";
+  };
+
+  # Run as the profile owner, before either a scheduled or manual collection.
+  systemd.services.nix-gc-user-profiles = {
+    description = "Retain recent Nix user and Home Manager generations";
+    serviceConfig = {
+      Type = "oneshot";
+      User = "andy";
+    };
+    unitConfig.RequiresMountsFor = profiles;
+    script = ''
+      status=0
+      for name in profile home-manager; do
+        profile="${profiles}/$name"
+        if [[ ! -L "$profile" ]]; then
+          profile="/nix/var/nix/profiles/per-user/andy/$name"
+        fi
+        [[ -L "$profile" ]] || continue
+        ${config.nix.package}/bin/nix-env --profile "$profile" \
+          --delete-generations +${toString keep} || status=1
+      done
+      exit "$status"
+    '';
+  };
+
   systemd.services.nix-gc = {
+    wants = [ "nix-gc-user-profiles.service" ];
+    after = [ "nix-gc-user-profiles.service" ];
     serviceConfig.StateDirectory = "nix-maintenance";
     preStart = ''
       df -B1 --output=avail /nix/store | tail -1 > ${state}/before

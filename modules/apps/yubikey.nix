@@ -3,7 +3,7 @@
 {
   services.pcscd.enable = true;
   security.pam.services = {
-    sudo.u2fAuth = true;
+    sudo.u2f.enable = true;
   };
   security.pam.yubico = {
     enable = true;

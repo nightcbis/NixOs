@@ -50,12 +50,17 @@ Column {
             color: view.fraction > 0.9 ? Theme.colors.warning : Theme.colors.accent
         }
     }
-    Detail { title: "Generations"; value: view.fields[2] || "—" }
+    Detail { title: "NixOS generations"; value: view.fields[2] || "—" }
+    Detail { title: "User generations"; value: view.fields[6] || "—" }
+    Detail { title: "Home Manager"; value: view.fields[7] || "—" }
     Detail { title: "Last cleanup"; value: view.fields[3] || "—" }
     Detail { title: "Next cleanup"; value: view.fields[4] || "—" }
     Label {
         visible: view.confirming || view.fields[5] === "failed"
-        text: view.confirming ? "Remove older generations and keep five?" : "Last attempt failed. Check the nix-gc journal."
+        width: parent.width
+        wrapMode: Text.Wrap
+        text: view.confirming ? "Keep five generations each for NixOS, your user profile and Home Manager, then clean the store?"
+            : "Last attempt failed. Check the nix-gc journal."
         color: Theme.colors.warning
     }
     component Action: Chip {
