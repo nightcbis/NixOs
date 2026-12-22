@@ -11,6 +11,8 @@
     ];
 
   networking.hostName = "Luna"; # Define your hostname.
+  # Ignore brief HDMI disconnects while the Samsung display enters standby.
+  boot.kernelParams = [ "amdgpu.hdmi_hpd_debounce_delay_ms=1500" ];
 
   #Power Button
   services.logind.settings.Login.HandlePowerKey = "suspend";
