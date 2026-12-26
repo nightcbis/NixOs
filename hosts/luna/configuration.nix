@@ -26,5 +26,6 @@
     prusa-slicer #Prusa Slicer
     lycheeslicer #SLA Slicer
     zmk-studio #Editor for keyboard
+    blender #Blender 3D model program
   ];
 }
