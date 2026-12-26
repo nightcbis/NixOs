@@ -2,7 +2,7 @@
 # your system.  Help is available in the configuration.nix(5) man page
 # and in the NixOS manual (accessible by running ‘nixos-help’).
 
-{ config, pkgs, ... }:
+{ lib, pkgs, ... }:
 
 {
   imports =
@@ -13,6 +13,24 @@
   networking.hostName = "Luna"; # Define your hostname.
   # Ignore brief HDMI disconnects while the Samsung display enters standby.
   boot.kernelParams = [ "amdgpu.hdmi_hpd_debounce_delay_ms=1500" ];
+
+  services.searx = {
+    enable = true;
+    settings = {
+      server = {
+        bind_address = "127.0.0.1";
+        port = 8888;
+        secret_key = "$SEARX_SECRET_KEY";
+      };
+      search.formats = [ "html" "json" ];
+    };
+  };
+
+  # searx-init substitutes this value into the private settings file in /run.
+  systemd.services.searx-init.script = lib.mkBefore ''
+    SEARX_SECRET_KEY="$(${pkgs.openssl}/bin/openssl rand -hex 32)"
+    export SEARX_SECRET_KEY
+  '';
 
   #Power Button
   services.logind.settings.Login.HandlePowerKey = "suspend";
