@@ -3,7 +3,13 @@
 }:
 
 {
-  imports = [ ./home.nix ./modules/thunar.nix ];
+  imports = [
+    ./home.nix
+    ./modules/thunar.nix
+    ./modules/hermes.nix
+  ];
+
+  home.packages = [ pkgs.godot ];
 
   programs.neovide.enable = true;
 

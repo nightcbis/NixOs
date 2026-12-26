@@ -21,6 +21,9 @@
     };
 
     chatgpt.url = "path:./modules/apps/chatgpt";
+
+    hermes.url = "github:NousResearch/hermes-agent";
+    ollamaPkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
   };
 
   outputs = inputs@{ nixpkgs, home-manager, ... }:
@@ -49,7 +52,10 @@
             ./hosts/${host}/configuration.nix
 
             home-manager.nixosModules.default
-            { home-manager.users.andy = ./homemanager/${host}.nix; }
+            {
+              home-manager.extraSpecialArgs = { inherit inputs; };
+              home-manager.users.andy = ./homemanager/${host}.nix;
+            }
           ] ++ extraModules;
         };
     in {
