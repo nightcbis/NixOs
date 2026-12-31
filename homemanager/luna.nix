@@ -9,6 +9,22 @@
     ./modules/hermes.nix
   ];
 
+  # Recheck on directory changes without polling or restarting clients.
+  systemd.user.paths.luna-xwayland-guard = {
+    Unit.Description = "Watch Luna's X11 sockets";
+    Path.PathChanged = "/tmp/.X11-unix";
+    Install.WantedBy = [ "default.target" ];
+  };
+
+  systemd.user.services.luna-xwayland-guard = {
+    Unit.Description = "Restore a missing Xwayland socket from its live alternate";
+    Service = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.python3}/bin/python3 ${./modules/xwayland-guard.py}";
+    };
+    Install.WantedBy = [ "default.target" ];
+  };
+
   home.packages = [ pkgs.godot ];
 
   programs.neovide.enable = true;
