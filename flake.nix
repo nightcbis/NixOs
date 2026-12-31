@@ -22,7 +22,7 @@
 
     chatgpt.url = "path:./modules/apps/chatgpt";
 
-    hermes.url = "github:NousResearch/hermes-agent";
+    hermes.url = "github:NousResearch/hermes-agent/v1.1.2";
     ollamaPkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
   };
 

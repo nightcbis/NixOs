@@ -2,13 +2,46 @@
 
 let
   system = pkgs.stdenv.hostPlatform.system;
-  hermes = inputs.hermes.packages.${system}.default;
+  # Upstream Nix defaults to 0.0.0. Plugins check the release in the install stamp.
+  hermesTag = (builtins.fromJSON (builtins.readFile ../../flake.lock)).nodes.hermes.original.ref;
+  hermes = inputs.hermes.packages.${system}.default.override {
+    version = lib.removePrefix "v" hermesTag;
+  };
   ollama = inputs.ollamaPkgs.legacyPackages.${system}.ollama-vulkan;
   host = "127.0.0.1:11434";
   contextLength = 65536;
-  models = [ "qwen3.5:9b" "ministral-3:8b" ];
+  models = [
+    "qwen3.5:9b"
+    "ministral-3:8b"
+    "qwen3-coder:30b"
+    "devstral-small-2:24b"
+    "gpt-oss:20b"
+    "gemma4:12b"
+  ];
 
-  webTools = pkgs.writeText "hermes-web-tools.json" (builtins.toJSON {
+  managedSettings = pkgs.writeText "hermes-settings.json" (builtins.toJSON {
+    agent = {
+      max_turns = 30;
+      environment_hint = ''
+        Once the task is complete, send a final answer without another tool call.
+        Do not repeat a successful check unless relevant inputs changed.
+        If attempts stop making progress, stop and explain the blocker.
+        After changing a game, launch it once and check startup errors. File lists
+        cannot verify startup. Report any untested behavior honestly.
+        For Rake, verify edits with bash /home/andy/Git/Rake/run-game.sh --check (require PASS).
+        To play Rake, run bash /home/andy/Git/Rake/run-game.sh with terminal background=true.
+        Check its log for RAKE_READY and errors. Never use --editor or a trailing ampersand.
+      '';
+    };
+    tool_loop_guardrails = {
+      warnings_enabled = true;
+      hard_stop_enabled = true;
+      hard_stop_after = {
+        exact_failure = 3;
+        same_tool_failure = 5;
+        idempotent_no_progress = 3;
+      };
+    };
     web = {
       search_backend = "searxng";
       keyless_fallback = false;
@@ -22,7 +55,7 @@ let
 
   # Merge only the managed settings, including on existing installations.
   python = pkgs.python3.withPackages (ps: [ ps.ruamel-yaml ]);
-  configureWeb = pkgs.writeText "hermes-web-tools.py" ''
+  configureHermes = pkgs.writeText "hermes-settings.py" ''
     import fcntl, json, os, sys, tempfile
     from pathlib import Path
     from ruamel.yaml import YAML
@@ -102,7 +135,7 @@ in {
       run mkdir -p -m 700 "$HOME/.hermes"
       run install -m 600 ${defaults} "$HOME/.hermes/config.yaml"
     fi
-    run ${python}/bin/python3 -I ${configureWeb} ${webTools}
+    run ${python}/bin/python3 -I ${configureHermes} ${managedSettings}
   '';
 
   systemd.user.services.luna-ai = {
